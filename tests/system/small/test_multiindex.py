@@ -1570,3 +1570,88 @@ def test_dataframe_melt_multiindex(session):
 
     count_df = bdf.count().to_pandas()
     assert count_df.shape[0] == 3
+
+
+@pytest.mark.parametrize(
+    "to_list_fn",
+    [
+        pytest.param(lambda idx: idx.to_list(), id="to_list"),
+        pytest.param(lambda idx: idx.tolist(), id="tolist"),
+    ],
+)
+def test_multiindex_set_index_to_list(
+    scalars_df_index, scalars_pandas_df_index, to_list_fn
+):
+    bf_idx = scalars_df_index.set_index(["bool_col", "int64_too"]).index
+    pd_idx = scalars_pandas_df_index.set_index(["bool_col", "int64_too"]).index
+
+    bf_result = to_list_fn(bf_idx)
+    pd_result = to_list_fn(pd_idx)
+
+    assert isinstance(bf_result, list)
+    pandas.testing.assert_index_equal(pandas.Index(bf_result), pandas.Index(pd_result))
+
+
+@pytest.mark.parametrize(
+    "to_list_fn",
+    [
+        pytest.param(lambda idx: idx.to_list(), id="to_list"),
+        pytest.param(lambda idx: idx.tolist(), id="tolist"),
+    ],
+)
+def test_multiindex_groupby_to_list(
+    scalars_df_index, scalars_pandas_df_index, to_list_fn
+):
+    bf_idx = (
+        scalars_df_index.groupby(["bool_col", "int64_too"])["int64_col"].sum().index
+    )
+    pd_idx = (
+        scalars_pandas_df_index.groupby(["bool_col", "int64_too"])["int64_col"]
+        .sum()
+        .index
+    )
+
+    bf_result = to_list_fn(bf_idx)
+    pd_result = to_list_fn(pd_idx)
+
+    assert bf_result == pd_result
+
+
+@pytest.mark.parametrize(
+    "to_list_fn",
+    [
+        pytest.param(lambda idx: idx.to_list(), id="to_list"),
+        pytest.param(lambda idx: idx.tolist(), id="tolist"),
+    ],
+)
+def test_multiindex_from_tuples_to_list(session, to_list_fn):
+    tuples = [(1, "red"), (1, "blue"), (2, "red")]
+    bf_idx = bpd.MultiIndex.from_tuples(
+        tuples, names=["number", "color"], session=session
+    )
+    pd_idx = pandas.MultiIndex.from_tuples(tuples, names=["number", "color"])
+
+    bf_result = to_list_fn(bf_idx)
+    pd_result = to_list_fn(pd_idx)
+
+    assert bf_result == pd_result
+
+
+@pytest.mark.parametrize(
+    "to_list_fn",
+    [
+        pytest.param(lambda idx: idx.to_list(), id="to_list"),
+        pytest.param(lambda idx: idx.tolist(), id="tolist"),
+    ],
+)
+def test_multiindex_from_arrays_to_list(session, to_list_fn):
+    arrays = [[1, 1, 2], ["red", "blue", "red"]]
+    bf_idx = bpd.MultiIndex.from_arrays(
+        arrays, names=["number", "color"], session=session
+    )
+    pd_idx = pandas.MultiIndex.from_arrays(arrays, names=["number", "color"])
+
+    bf_result = to_list_fn(bf_idx)
+    pd_result = to_list_fn(pd_idx)
+
+    assert bf_result == pd_result

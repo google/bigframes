@@ -1141,3 +1141,37 @@ class Index:
             numpy.ndarray
         """
         raise NotImplementedError(constants.ABSTRACT_METHOD_ERROR_MESSAGE)
+
+    def to_list(self, *, allow_large_results: bool | None = None) -> list:
+        """
+        Return a list of the values.
+
+        These are each a scalar type, which is a Python scalar
+        (for str, int, float), a pandas scalar
+        (for Timestamp/Timedelta/Interval/Period), or a tuple for
+        MultiIndex.
+
+        **Examples:**
+
+            >>> idx = bpd.Index([1, 2, 3])
+            >>> idx.tolist()
+            [1, 2, 3]
+
+            >>> midx = bpd.MultiIndex.from_tuples([(1, 'red'), (2, 'blue')])
+            >>> midx.to_list()
+            [(1, 'red'), (2, 'blue')]
+            >>> midx.tolist()
+            [(1, 'red'), (2, 'blue')]
+
+        Args:
+            allow_large_results (bool, default None):
+                If not None, overrides the global setting to allow or disallow
+                large query results over the default size limit of 10 GB.
+
+        Returns:
+            list:
+                A list of the values.
+        """
+        raise NotImplementedError(constants.ABSTRACT_METHOD_ERROR_MESSAGE)
+
+    tolist = to_list

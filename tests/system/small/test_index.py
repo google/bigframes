@@ -638,10 +638,36 @@ def test_index_item_with_empty(session):
         bf_idx_empty.item()
 
 
-def test_index_to_list(scalars_df_index, scalars_pandas_df_index):
-    bf_result = scalars_df_index.index.to_list()
-    pd_result = scalars_pandas_df_index.index.to_list()
+@pytest.mark.parametrize(
+    "to_list_fn",
+    [
+        pytest.param(lambda idx: idx.to_list(), id="to_list"),
+        pytest.param(lambda idx: idx.tolist(), id="tolist"),
+    ],
+)
+def test_index_to_list(scalars_df_index, scalars_pandas_df_index, to_list_fn):
+    bf_result = to_list_fn(scalars_df_index.index)
+    pd_result = to_list_fn(scalars_pandas_df_index.index)
+
     assert bf_result == pd_result
+
+
+@pytest.mark.parametrize(
+    "to_list_fn",
+    [
+        pytest.param(lambda idx: idx.to_list(), id="to_list"),
+        pytest.param(lambda idx: idx.tolist(), id="tolist"),
+    ],
+)
+def test_multiindex_to_list(scalars_df_index, scalars_pandas_df_index, to_list_fn):
+    bf_idx = scalars_df_index.set_index(["bool_col", "int64_too"]).index
+    pd_idx = scalars_pandas_df_index.set_index(["bool_col", "int64_too"]).index
+
+    bf_result = to_list_fn(bf_idx)
+    pd_result = to_list_fn(pd_idx)
+
+    assert isinstance(bf_result, list)
+    pd.testing.assert_index_equal(pd.Index(bf_result), pd.Index(pd_result))
 
 
 @pytest.mark.parametrize(

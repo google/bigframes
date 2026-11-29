@@ -151,6 +151,13 @@ from bigframes.operations.googlesql.global_namespace.datetime import (
     format_datetime,
     parse_datetime,
 )
+from bigframes.operations.googlesql.global_namespace.hash import (
+    farm_fingerprint,
+    md5,
+    sha1,
+    sha256,
+    sha512,
+)
 
 _functions = [
     # approximate aggregate ops
@@ -223,6 +230,12 @@ _functions = [
     deterministic_decrypt_bytes,
     deterministic_decrypt_string,
     deterministic_encrypt,
+    # hash ops
+    farm_fingerprint,
+    md5,
+    sha1,
+    sha256,
+    sha512,
     # json ops
     json_extract,
     json_extract_array,
@@ -329,6 +342,12 @@ __all__ = [
     "deterministic_decrypt_bytes",
     "deterministic_decrypt_string",
     "deterministic_encrypt",
+    # hash ops
+    "farm_fingerprint",
+    "md5",
+    "sha1",
+    "sha256",
+    "sha512",
     # json ops
     "json_extract",
     "json_extract_array",

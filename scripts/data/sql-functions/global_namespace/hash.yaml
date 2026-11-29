@@ -1,0 +1,92 @@
+urn: extension:google:bq_scalar_functions
+scalar_functions:
+  - name: "farm_fingerprint"
+    description: "Computes the fingerprint of a STRING or BYTES value using the FarmHash Fingerprint64 algorithm."
+    series_accessor_arg: value
+    impls:
+      # Signature: farm_fingerprint:vbin
+      - args:
+          - name: "value"
+            value: binary
+            optional: false
+            keyword_only: false
+        return: i64
+      # Signature: farm_fingerprint:str
+      - args:
+          - name: "value"
+            value: string
+            optional: false
+            keyword_only: false
+        return: i64
+  - name: "md5"
+    description: "Computes the hash of a STRING or BYTES value using the MD5 algorithm."
+    series_accessor_arg: input
+    impls:
+      # Signature: md5:vbin
+      - args:
+          - name: "input"
+            value: binary
+            optional: false
+            keyword_only: false
+        return: binary
+      # Signature: md5:str
+      - args:
+          - name: "input"
+            value: string
+            optional: false
+            keyword_only: false
+        return: binary
+  - name: "sha1"
+    description: "Computes the hash of a STRING or BYTES value using the SHA-1 algorithm."
+    series_accessor_arg: input
+    impls:
+      # Signature: sha1:vbin
+      - args:
+          - name: "input"
+            value: binary
+            optional: false
+            keyword_only: false
+        return: binary
+      # Signature: sha1:str
+      - args:
+          - name: "input"
+            value: string
+            optional: false
+            keyword_only: false
+        return: binary
+  - name: "sha256"
+    description: "Computes the hash of a STRING or BYTES value using the SHA-256 algorithm."
+    series_accessor_arg: input
+    impls:
+      # Signature: sha256:vbin
+      - args:
+          - name: "input"
+            value: binary
+            optional: false
+            keyword_only: false
+        return: binary
+      # Signature: sha256:str
+      - args:
+          - name: "input"
+            value: string
+            optional: false
+            keyword_only: false
+        return: binary
+  - name: "sha512"
+    description: "Computes the hash of a STRING or BYTES value using the SHA-512 algorithm."
+    series_accessor_arg: input
+    impls:
+      # Signature: sha512:vbin
+      - args:
+          - name: "input"
+            value: binary
+            optional: false
+            keyword_only: false
+        return: binary
+      # Signature: sha512:str
+      - args:
+          - name: "input"
+            value: string
+            optional: false
+            keyword_only: false
+        return: binary

@@ -1492,6 +1492,84 @@ class BigQuerySeriesAccessor(
         )
         return self._to_series(cast(series.Series, result))
 
+    def farm_fingerprint(
+        self,
+        *,
+        session: Optional[session.Session] = None,
+    ) -> S:
+        """Computes the fingerprint of a STRING or BYTES value using the FarmHash Fingerprint64 algorithm."""
+        from bigframes.operations.googlesql.global_namespace.hash import (
+            farm_fingerprint as farm_fingerprint_impl,
+        )
+
+        bf_series = self._bf_from_series(session)
+        result = farm_fingerprint_impl(
+            bf_series,
+        )
+        return self._to_series(cast(series.Series, result))
+
+    def md5(
+        self,
+        *,
+        session: Optional[session.Session] = None,
+    ) -> S:
+        """Computes the hash of a STRING or BYTES value using the MD5 algorithm."""
+        from bigframes.operations.googlesql.global_namespace.hash import md5 as md5_impl
+
+        bf_series = self._bf_from_series(session)
+        result = md5_impl(
+            bf_series,
+        )
+        return self._to_series(cast(series.Series, result))
+
+    def sha1(
+        self,
+        *,
+        session: Optional[session.Session] = None,
+    ) -> S:
+        """Computes the hash of a STRING or BYTES value using the SHA-1 algorithm."""
+        from bigframes.operations.googlesql.global_namespace.hash import (
+            sha1 as sha1_impl,
+        )
+
+        bf_series = self._bf_from_series(session)
+        result = sha1_impl(
+            bf_series,
+        )
+        return self._to_series(cast(series.Series, result))
+
+    def sha256(
+        self,
+        *,
+        session: Optional[session.Session] = None,
+    ) -> S:
+        """Computes the hash of a STRING or BYTES value using the SHA-256 algorithm."""
+        from bigframes.operations.googlesql.global_namespace.hash import (
+            sha256 as sha256_impl,
+        )
+
+        bf_series = self._bf_from_series(session)
+        result = sha256_impl(
+            bf_series,
+        )
+        return self._to_series(cast(series.Series, result))
+
+    def sha512(
+        self,
+        *,
+        session: Optional[session.Session] = None,
+    ) -> S:
+        """Computes the hash of a STRING or BYTES value using the SHA-512 algorithm."""
+        from bigframes.operations.googlesql.global_namespace.hash import (
+            sha512 as sha512_impl,
+        )
+
+        bf_series = self._bf_from_series(session)
+        result = sha512_impl(
+            bf_series,
+        )
+        return self._to_series(cast(series.Series, result))
+
 
 class AeadSeriesAccessor(abstract_series_accessor.AbstractBigQuerySeriesAccessor[T, S]):
     """Series accessor for BigQuery aead functions."""

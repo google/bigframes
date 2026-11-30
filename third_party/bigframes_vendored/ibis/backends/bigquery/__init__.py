@@ -20,10 +20,8 @@ import bigframes_vendored.ibis.expr.types as ir
 import bigframes_vendored.sqlglot as sg
 import bigframes_vendored.sqlglot.expressions as sge
 import google.api_core.exceptions
-import google.auth.credentials
 import google.cloud.bigquery as bq
 import google.cloud.bigquery_storage_v1 as bqstorage
-import pydata_google_auth
 from bigframes_vendored.ibis import util
 from bigframes_vendored.ibis.backends import CanCreateDatabase, CanCreateSchema
 from bigframes_vendored.ibis.backends.bigquery.client import (
@@ -36,7 +34,6 @@ from bigframes_vendored.ibis.backends.bigquery.datatypes import BigQuerySchema
 from bigframes_vendored.ibis.backends.sql import SQLBackend
 from bigframes_vendored.ibis.backends.sql.compilers import BigQueryCompiler
 from bigframes_vendored.ibis.backends.sql.datatypes import BigQueryType
-from pydata_google_auth import cache
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -46,40 +43,6 @@ if TYPE_CHECKING:
     import pandas as pd
     import polars as pl
     import pyarrow as pa
-
-
-SCOPES = ["https://www.googleapis.com/auth/bigquery"]
-EXTERNAL_DATA_SCOPES = [
-    "https://www.googleapis.com/auth/bigquery",
-    "https://www.googleapis.com/auth/cloud-platform",
-    "https://www.googleapis.com/auth/drive",
-]
-CLIENT_ID = "546535678771-gvffde27nd83kfl6qbrnletqvkdmsese.apps.googleusercontent.com"
-CLIENT_SECRET = "iU5ohAF2qcqrujegE3hQ1cPt"  # noqa: S105
-
-
-def _create_user_agent(application_name: str) -> str:
-    user_agent = []
-
-    if application_name:
-        user_agent.append(application_name)
-
-    user_agent_default_template = f"ibis/{bigframes_vendored.ibis.__version__}"
-    user_agent.append(user_agent_default_template)
-
-    return " ".join(user_agent)
-
-
-def _create_client_info(application_name):
-    from google.api_core.client_info import ClientInfo
-
-    return ClientInfo(user_agent=_create_user_agent(application_name))
-
-
-def _create_client_info_gapic(application_name):
-    from google.api_core.gapic_v1.client_info import ClientInfo
-
-    return ClientInfo(user_agent=_create_user_agent(application_name))
 
 
 _MEMTABLE_PATTERN = re.compile(
@@ -340,144 +303,12 @@ class Backend(SQLBackend, CanCreateDatabase, CanCreateSchema):
             **kwargs,
         )
 
-    def do_connect(
-        self,
-        project_id: str | None = None,
-        dataset_id: str = "",
-        credentials: google.auth.credentials.Credentials | None = None,
-        application_name: str | None = None,
-        auth_local_webserver: bool = True,
-        auth_external_data: bool = False,
-        auth_cache: str = "default",
-        partition_column: str | None = "PARTITIONTIME",
-        client: bq.Client | None = None,
-        storage_client: bqstorage.BigQueryReadClient | None = None,
-        location: str | None = None,
-    ) -> Backend:
-        """Create a `Backend` for use with Ibis.
-
-        Parameters
-        ----------
-        project_id
-            A BigQuery project id.
-        dataset_id
-            A dataset id that lives inside of the project indicated by
-            `project_id`.
-        credentials
-            Optional credentials.
-        application_name
-            A string identifying your application to Google API endpoints.
-        auth_local_webserver
-            Use a local webserver for the user authentication.  Binds a
-            webserver to an open port on localhost between 8080 and 8089,
-            inclusive, to receive authentication token. If not set, defaults to
-            False, which requests a token via the console.
-        auth_external_data
-            Authenticate using additional scopes required to `query external
-            data sources
-            <https://cloud.google.com/bigquery/external-data-sources>`_,
-            such as Google Sheets, files in Google Cloud Storage, or files in
-            Google Drive. If not set, defaults to False, which requests the
-            default BigQuery scopes.
-        auth_cache
-            Selects the behavior of the credentials cache.
-
-            ``'default'``
-                Reads credentials from disk if available, otherwise
-                authenticates and caches credentials to disk.
-
-            ``'reauth'``
-                Authenticates and caches credentials to disk.
-
-            ``'none'``
-                Authenticates and does **not** cache credentials.
-
-            Defaults to ``'default'``.
-        partition_column
-            Identifier to use instead of default ``_PARTITIONTIME`` partition
-            column. Defaults to ``'PARTITIONTIME'``.
-        client
-            A ``Client`` from the ``google.cloud.bigquery`` package. If not
-            set, one is created using the ``project_id`` and ``credentials``.
-        storage_client
-            A ``BigQueryReadClient`` from the
-            ``google.cloud.bigquery_storage_v1`` package. If not set, one is
-            created using the ``project_id`` and ``credentials``.
-        location
-            Default location for BigQuery objects.
-
-        Returns
-        -------
-        Backend
-            An instance of the BigQuery backend.
-
-        """
-        default_project_id = client.project if client is not None else project_id
-
-        # Only need `credentials` to create a `client` and
-        # `storage_client`, so only one or the other needs to be set.
-        if (client is None or storage_client is None) and credentials is None:
-            scopes = SCOPES
-            if auth_external_data:
-                scopes = EXTERNAL_DATA_SCOPES
-
-            if auth_cache == "default":
-                credentials_cache = cache.ReadWriteCredentialsCache(
-                    filename="ibis.json"
-                )
-            elif auth_cache == "reauth":
-                credentials_cache = cache.WriteOnlyCredentialsCache(
-                    filename="ibis.json"
-                )
-            elif auth_cache == "none":
-                credentials_cache = cache.NOOP
-            else:
-                raise ValueError(
-                    f"Got unexpected value for auth_cache = '{auth_cache}'. "
-                    "Expected one of 'default', 'reauth', or 'none'."
-                )
-
-            credentials, default_project_id = pydata_google_auth.default(
-                scopes,
-                client_id=CLIENT_ID,
-                client_secret=CLIENT_SECRET,
-                credentials_cache=credentials_cache,
-                use_local_webserver=auth_local_webserver,
-            )
-
-        project_id = project_id or default_project_id
-
-        (
-            self.data_project,
-            self.billing_project,
-            self.dataset,
-        ) = parse_project_and_dataset(project_id, dataset_id)
-
-        if client is not None:
-            self.client = client
-        else:
-            self.client = bq.Client(
-                project=self.billing_project,
-                credentials=credentials,
-                client_info=_create_client_info(application_name),
-                location=location,
-            )
-
-        if self.client.default_query_job_config is None:
-            self.client.default_query_job_config = bq.QueryJobConfig()
-
-        self.client.default_query_job_config.use_legacy_sql = False
-        self.client.default_query_job_config.allow_large_results = True
-
-        if storage_client is not None:
-            self.storage_client = storage_client
-        else:
-            self.storage_client = bqstorage.BigQueryReadClient(
-                credentials=credentials,
-                client_info=_create_client_info_gapic(application_name),
-            )
-
-        self.partition_column = partition_column
+    def do_connect(self, *args: Any, **kwargs: Any) -> Backend:
+        """Connecting to BigQuery via vendored Ibis is not supported."""
+        raise NotImplementedError(
+            "Connecting to BigQuery via vendored Ibis is not supported. "
+            "Use BigQuery DataFrames (`bigframes`) to manage BigQuery connections."
+        )
 
     @util.experimental
     @classmethod
@@ -1215,75 +1046,11 @@ def compile(expr, params=None, **kwargs):
     return backend.compile(expr, params=params, **kwargs)
 
 
-def connect(
-    project_id: str | None = None,
-    dataset_id: str = "",
-    credentials: google.auth.credentials.Credentials | None = None,
-    application_name: str | None = None,
-    auth_local_webserver: bool = False,
-    auth_external_data: bool = False,
-    auth_cache: str = "default",
-    partition_column: str | None = "PARTITIONTIME",
-) -> Backend:
-    """Create a :class:`Backend` for use with Ibis.
-
-    Parameters
-    ----------
-    project_id
-        A BigQuery project id.
-    dataset_id
-        A dataset id that lives inside of the project indicated by
-        `project_id`.
-    credentials
-        Optional credentials.
-    application_name
-        A string identifying your application to Google API endpoints.
-    auth_local_webserver
-        Use a local webserver for the user authentication.  Binds a
-        webserver to an open port on localhost between 8080 and 8089,
-        inclusive, to receive authentication token. If not set, defaults
-        to False, which requests a token via the console.
-    auth_external_data
-        Authenticate using additional scopes required to `query external
-        data sources
-        <https://cloud.google.com/bigquery/external-data-sources>`_,
-        such as Google Sheets, files in Google Cloud Storage, or files in
-        Google Drive. If not set, defaults to False, which requests the
-        default BigQuery scopes.
-    auth_cache
-        Selects the behavior of the credentials cache.
-
-        ``'default'``
-            Reads credentials from disk if available, otherwise
-            authenticates and caches credentials to disk.
-
-        ``'reauth'``
-            Authenticates and caches credentials to disk.
-
-        ``'none'``
-            Authenticates and does **not** cache credentials.
-
-        Defaults to ``'default'``.
-    partition_column
-        Identifier to use instead of default ``_PARTITIONTIME`` partition
-        column. Defaults to ``'PARTITIONTIME'``.
-
-    Returns
-    -------
-    Backend
-        An instance of the BigQuery backend
-
-    """
-    backend = Backend()
-    return backend.connect(
-        project_id=project_id,
-        dataset_id=dataset_id,
-        credentials=credentials,
-        application_name=application_name,
-        auth_local_webserver=auth_local_webserver,
-        auth_external_data=auth_external_data,
-        auth_cache=auth_cache,
-        partition_column=partition_column,
+def connect(*args: Any, **kwargs: Any) -> Backend:
+    """Connecting to BigQuery via vendored Ibis is not supported."""
+    raise NotImplementedError(
+        "Connecting to BigQuery via vendored Ibis is not supported. "
+        "Use BigQuery DataFrames (`bigframes`) to manage BigQuery connections."
     )
 
 

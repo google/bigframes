@@ -91,6 +91,8 @@ extras = {
         "pre-commit >=4.6.2",
         "nox >=2026.10.20",
         "google-cloud-testutils >=1.10.1",
+        "virtualenv >=21.14.13",
+        "filelock >=4.2.1",
     ],
     # install anywidget for SQL
     "anywidget": [

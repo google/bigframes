@@ -14,13 +14,14 @@
 
 import re
 
+import numpy as np
 import pandas as pd
 import pyarrow as pa
 import pytest
 
 import bigframes.dtypes as dtypes
 import bigframes.pandas as bpd
-from bigframes.testing.utils import assert_series_equal
+from bigframes.testing.utils import assert_frame_equal, assert_series_equal
 
 
 def test_find(scalars_dfs):
@@ -64,6 +65,77 @@ def test_str_contains(scalars_dfs, pat, case, flags, regex):
         pd_result,
         bf_result,
     )
+
+
+@pytest.mark.parametrize(
+    "na",
+    [False, True, None, pd.NA, np.nan, float("nan"), np.float32("nan")],
+)
+def test_str_contains_na(scalars_dfs, na):
+    scalars_df, scalars_pandas_df = scalars_dfs
+    col_name = "string_col"
+    bf_series: bpd.Series = scalars_df[col_name]
+
+    bf_result = bf_series.str.contains("Hello", na=na).to_pandas()
+    pd_result = scalars_pandas_df[col_name].str.contains("Hello", na=na)
+
+    pd.testing.assert_series_equal(pd_result, bf_result)
+
+
+@pytest.mark.parametrize(
+    ("na", "pd_na"),
+    [
+        pytest.param(pa.scalar(False), False, id="pa_false"),
+        pytest.param(pa.scalar(True), True, id="pa_true"),
+        pytest.param(pa.scalar(None), None, id="pa_null"),
+        pytest.param(pa.scalar(None, type=pa.bool_()), None, id="pa_bool_null"),
+    ],
+)
+def test_str_contains_na_pyarrow(scalars_dfs, na, pd_na):
+    scalars_df, scalars_pandas_df = scalars_dfs
+    col_name = "string_col"
+    bf_series: bpd.Series = scalars_df[col_name]
+
+    bf_result = bf_series.str.contains("Hello", na=na).to_pandas()
+    pd_result = scalars_pandas_df[col_name].str.contains("Hello", na=pd_na)
+
+    pd.testing.assert_series_equal(pd_result, bf_result)
+
+
+@pytest.mark.parametrize(
+    ("pat", "case", "regex"),
+    [
+        pytest.param("hEllo", False, True, id="case_false"),
+        pytest.param(".*", True, False, id="regex_false"),
+    ],
+)
+def test_str_contains_na_case_and_regex(scalars_dfs, pat, case, regex):
+    scalars_df, scalars_pandas_df = scalars_dfs
+    col_name = "string_col"
+    bf_series: bpd.Series = scalars_df[col_name]
+
+    bf_result = bf_series.str.contains(
+        pat, case=case, na=False, regex=regex
+    ).to_pandas()
+    pd_result = scalars_pandas_df[col_name].str.contains(
+        pat, case=case, na=False, regex=regex
+    )
+
+    pd.testing.assert_series_equal(pd_result, bf_result)
+
+
+@pytest.mark.parametrize("na", [False, True])
+def test_str_contains_na_filter_inverted(scalars_dfs, na):
+    scalars_df, scalars_pandas_df = scalars_dfs
+    col_name = "string_col"
+    bf_series: bpd.Series = scalars_df[col_name]
+
+    bf_filtered = scalars_df[~bf_series.str.contains("Hello", na=na)].to_pandas()
+    pd_filtered = scalars_pandas_df[
+        ~scalars_pandas_df[col_name].str.contains("Hello", na=na)
+    ]
+
+    assert_frame_equal(pd_filtered, bf_filtered)
 
 
 @pytest.mark.parametrize(

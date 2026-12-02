@@ -18,6 +18,7 @@ from typing import Generator
 
 import numpy as np
 import pandas as pd
+import pyarrow as pa
 import pytest
 
 import bigframes
@@ -237,6 +238,48 @@ def test_col_str_accessor(scalars_dfs):
     pd_result = scalars_pandas_df.assign(result=pd.col("string_col").str.lower())  # type: ignore
 
     assert_frame_equal(bf_result, pd_result)
+
+
+@pytest.mark.parametrize("na", [False, True, None, pd.NA, np.nan])
+def test_col_str_contains_na(scalars_dfs, na):
+    scalars_df, scalars_pandas_df = scalars_dfs
+
+    bf_result = scalars_df.assign(
+        result=bpd.col("string_col").str.contains("Hello", na=na)
+    ).to_pandas()
+    pd_result = scalars_pandas_df.assign(
+        result=pd.col("string_col").str.contains("Hello", na=na)  # type: ignore
+    )
+
+    assert_frame_equal(bf_result, pd_result)
+
+
+def test_col_str_contains_na_pyarrow_and_invert(scalars_dfs):
+    scalars_df, scalars_pandas_df = scalars_dfs
+
+    bf_assigned = scalars_df.assign(
+        pa_null=bpd.col("string_col").str.contains("Hello", na=pa.scalar(None)),
+        inverted=~bpd.col("string_col").str.contains("Hello", na=False),
+    ).to_pandas()
+    pd_assigned = scalars_pandas_df.assign(
+        pa_null=pd.col("string_col").str.contains("Hello", na=None),  # type: ignore
+        inverted=~pd.col("string_col").str.contains("Hello", na=False),  # type: ignore
+    )
+
+    assert_frame_equal(bf_assigned, pd_assigned)
+
+
+def test_col_str_contains_na_filter_inverted(scalars_dfs):
+    scalars_df, scalars_pandas_df = scalars_dfs
+
+    bf_filtered = scalars_df[
+        ~bpd.col("string_col").str.contains("Hello", na=False)
+    ].to_pandas()
+    pd_filtered = scalars_pandas_df[
+        ~pd.col("string_col").str.contains("Hello", na=False)  # type: ignore
+    ]
+
+    assert_frame_equal(bf_filtered, pd_filtered)
 
 
 def test_col_dt_accessor(scalars_dfs):

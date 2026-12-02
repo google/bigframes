@@ -700,7 +700,14 @@ class StringMethods:
 
         raise NotImplementedError(constants.ABSTRACT_METHOD_ERROR_MESSAGE)
 
-    def contains(self, pat, case: bool = True, flags: int = 0, *, regex: bool = True):
+    def contains(
+        self,
+        pat,
+        case: bool = True,
+        flags: int = 0,
+        na: bool | None = None,
+        regex: bool = True,
+    ):
         """
         Test if pattern or regex is contained within a string of a Series or Index.
 
@@ -777,6 +784,16 @@ class StringMethods:
             4    False
             dtype: boolean
 
+        Specifying ``na`` to fill missing values.
+
+            >>> s1.str.contains('og', na=False)
+            0    False
+            1     True
+            2    False
+            3    False
+            4    False
+            dtype: boolean
+
         Args:
             pat (str, re.Pattern):
                 Character sequence or regular expression.
@@ -784,6 +801,10 @@ class StringMethods:
                 If True, case sensitive.
             flags (int, default 0):
                 Flags to pass through to the re module, e.g. re.IGNORECASE.
+            na (bool or None, default None):
+                Fill value for missing values. Only ``True``, ``False``, and
+                null values (``None``, ``pd.NA``, ``np.nan``, ``pa.scalar(None)``)
+                are supported.
             regex (bool, default True):
                 If True, assumes the pat is a regular expression.
                 If False, treats the pat as a literal string.

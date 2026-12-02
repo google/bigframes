@@ -574,13 +574,51 @@ if polars_installed:
         @compile_op.register(json_ops.ToJSON)
         def _(self, op: json_ops.ToJSON, input: pl.Expr) -> pl.Expr:
             from_type = self._expr_types.get(id(input))
+
+            def canonicalize_json_input(
+                expr: pl.Expr, dtype: bigframes.dtypes.ExpressionType
+            ) -> pl.Expr:
+                if dtype == bigframes.dtypes.JSON_DTYPE:
+                    raise NotImplementedError(
+                        "Polars ToJSON does not support nested JSON fields."
+                    )
+                if bigframes.dtypes.is_struct_like(dtype):
+                    fields = bigframes.dtypes.get_struct_fields(dtype)
+                    if not fields:
+                        raise NotImplementedError(
+                            "Polars ToJSON does not support empty structs."
+                        )
+                    rebuilt = pl.struct(
+                        *[
+                            canonicalize_json_input(
+                                expr.struct.field(name), field_type
+                            ).alias(name)
+                            for name, field_type in sorted(fields.items())
+                        ]
+                    )
+                    return pl.when(expr.is_null()).then(None).otherwise(rebuilt)
+                if bigframes.dtypes.is_array_like(dtype):
+                    inner_type = bigframes.dtypes.get_array_inner_type(dtype)
+                    return expr.list.eval(
+                        canonicalize_json_input(pl.element(), inner_type)
+                    )
+                return expr
+
             if from_type in (
                 bigframes.dtypes.STRING_DTYPE,
                 bigframes.dtypes.JSON_DTYPE,
             ):
                 return input
-            else:
-                return input.cast(pl.String())
+            if bigframes.dtypes.is_struct_like(from_type):
+                encoded = canonicalize_json_input(input, from_type).struct.json_encode()
+                return pl.when(input.is_null()).then(None).otherwise(encoded)
+            if bigframes.dtypes.is_array_like(from_type):
+                wrapped = pl.struct(
+                    value=canonicalize_json_input(input, from_type)
+                ).struct.json_encode()
+                encoded = wrapped.str.slice(9, wrapped.str.len_chars() - 10)
+                return pl.when(input.is_null()).then(None).otherwise(encoded)
+            return input.cast(pl.String())
 
         @compile_op.register(json_ops.ToJSONString)
         def _(self, op: json_ops.ToJSONString, input: pl.Expr) -> pl.Expr:
@@ -612,6 +650,16 @@ if polars_installed:
                 result = preprocessed.struct.json_encode()
             elif from_type == bigframes.dtypes.INT_DTYPE:
                 result = preprocessed.cast(pl.String)
+            elif from_type == bigframes.dtypes.FLOAT_DTYPE:
+                result = (
+                    pl.when(preprocessed.is_nan())
+                    .then(pl.lit('"NaN"'))
+                    .when(preprocessed == float("inf"))
+                    .then(pl.lit('"Infinity"'))
+                    .when(preprocessed == float("-inf"))
+                    .then(pl.lit('"-Infinity"'))
+                    .otherwise(preprocessed.cast(pl.String).str.strip_suffix(".0"))
+                )
             elif from_type == bigframes.dtypes.BOOL_DTYPE:
                 result = (
                     pl.when(preprocessed)

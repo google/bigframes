@@ -67,8 +67,7 @@ def test_read_gbq_colab_to_pandas_batches_preserves_order_by(maybe_ordered_sessi
     assert executions_after == executions_before_python == executions_before_sql + 1
 
 
-def test_read_gbq_colab_fresh_session_is_hybrid():
-    bigframes.close_session()
+def test_read_gbq_colab_fresh_session_is_hybrid(reset_default_session_and_location):
     df = bigframes.pandas._read_gbq_colab(
         """
         SELECT

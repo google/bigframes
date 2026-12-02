@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import warnings
 from unittest import mock
 
 import google.cloud.bigquery
@@ -19,6 +20,7 @@ import pytest
 
 import bigframes._config.auth
 import bigframes.dataframe
+import bigframes.exceptions
 import bigframes.pandas
 import bigframes.pandas.io.api as bf_io_api
 import bigframes.session
@@ -109,9 +111,10 @@ def test_read_gbq_colab_calls_set_location(
 
     query_or_table = "SELECT {param1} AS param1"
     sample_pyformat_args = {"param1": "'value1'"}
-    result = bf_io_api._read_gbq_colab(
-        query_or_table, pyformat_args=sample_pyformat_args, dry_run=False
-    )
+    with bigframes.pandas.option_context("bigquery.location", None):
+        result = bf_io_api._read_gbq_colab(
+            query_or_table, pyformat_args=sample_pyformat_args, dry_run=False
+        )
 
     # Make sure that we format the SQL first to prevent syntax errors.
     formatted_query = "SELECT 'value1' AS param1"
@@ -127,6 +130,27 @@ def test_read_gbq_colab_calls_set_location(
     assert kwargs["pyformat_args"] == sample_pyformat_args
     assert not kwargs["dry_run"]
     assert isinstance(result, bigframes.dataframe.DataFrame)
+
+
+@mock.patch(
+    "bigframes.pandas.io.api._set_default_session_location_if_possible_deferred_query"
+)
+@mock.patch("bigframes.core.global_session.with_default_session")
+def test_read_gbq_colab_does_not_leak_warning_filter(
+    mock_with_default_session, mock_set_location
+):
+    mock_with_default_session.return_value = mock.create_autospec(
+        bigframes.dataframe.DataFrame
+    )
+
+    with bigframes.pandas.option_context("bigquery.location", None):
+        with warnings.catch_warnings():
+            warnings.simplefilter("always", bigframes.exceptions.PreviewWarning)
+            bf_io_api._read_gbq_colab("SELECT 1", dry_run=False)
+            assert bigframes.pandas.options.bigquery.enable_polars_execution is True
+
+            with pytest.warns(bigframes.exceptions.PreviewWarning, match="still shown"):
+                warnings.warn("still shown", bigframes.exceptions.PreviewWarning)
 
 
 @pytest.mark.parametrize(

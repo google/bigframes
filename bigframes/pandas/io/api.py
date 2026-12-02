@@ -374,8 +374,9 @@ def _read_gbq_colab(
             # Related to b/437090788.
             try:
                 bigframes._importing.import_polars()
-                warnings.simplefilter("ignore", bigframes.exceptions.PreviewWarning)
-                config.options.bigquery.enable_polars_execution = True
+                with warnings.catch_warnings():
+                    warnings.simplefilter("ignore", bigframes.exceptions.PreviewWarning)
+                    config.options.bigquery.enable_polars_execution = True
             except ImportError:
                 pass  # don't fail if polars isn't available
 

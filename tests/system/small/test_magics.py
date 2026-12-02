@@ -14,7 +14,6 @@
 import pandas as pd
 import pytest
 
-import bigframes
 import bigframes.pandas as bpd
 
 IPython = pytest.importorskip("IPython")
@@ -33,9 +32,7 @@ def ip():
     return shell
 
 
-def test_magic_select_lit_to_var(ip):
-    bigframes.close_session()
-
+def test_magic_select_lit_to_var(ip, reset_default_session_and_location):
     line = "dst_var"
     cell_body = "SELECT 3"
 
@@ -47,9 +44,7 @@ def test_magic_select_lit_to_var(ip):
     assert result_df.to_pandas().iloc[0, 0] == 3
 
 
-def test_magic_select_lit_dry_run(ip):
-    bigframes.close_session()
-
+def test_magic_select_lit_dry_run(ip, reset_default_session_and_location):
     line = "dst_var --dry_run"
     cell_body = "SELECT 3"
 
@@ -60,10 +55,8 @@ def test_magic_select_lit_dry_run(ip):
     assert result_df.totalBytesProcessed == 0
 
 
-def test_magic_select_lit_display(ip):
+def test_magic_select_lit_display(ip, reset_default_session_and_location):
     from IPython.utils.capture import capture_output
-
-    bigframes.close_session()
 
     cell_body = "SELECT 3"
 
@@ -75,8 +68,7 @@ def test_magic_select_lit_display(ip):
         assert len(available_formats) > 0
 
 
-def test_magic_select_interpolate(ip):
-    bigframes.close_session()
+def test_magic_select_interpolate(ip, reset_default_session_and_location):
     df = bpd.read_pandas(
         pd.DataFrame({"col_a": [1, 2, 3, 4, 5, 6], "col_b": [1, 2, 1, 3, 1, 2]})
     )

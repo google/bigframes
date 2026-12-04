@@ -20,6 +20,7 @@ import pytest
 from google.cloud import bigquery
 
 import bigframes
+import bigframes.bigquery.ml
 import bigframes.ml.forecasting
 import bigframes.ml.imported
 import bigframes.ml.linear_model
@@ -341,4 +342,47 @@ def test_kms_encryption_bqml_remote_model_warns(
         )
 
     model_bq = session_with_bq_cmek.bqclient.get_model(model._bqml_model.model_name)
+    assert model_bq.encryption_configuration is None
+
+
+def test_kms_encryption_bigquery_ml_create_model(
+    bq_cmek, session_with_bq_cmek, dataset_id
+):
+    if not bq_cmek:  # pragma: NO COVER
+        pytest.skip("no cmek set for testing")  # pragma: NO COVER
+
+    df = session_with_bq_cmek.read_pandas(
+        pandas.DataFrame({"x": [1.0, 2.0], "y": [2.0, 4.0]})
+    )
+    model_name = f"{dataset_id}.cmek_linear_reg_model"
+
+    bigframes.bigquery.ml.create_model(
+        model_name,
+        replace=True,
+        options={"model_type": "LINEAR_REG", "input_label_cols": ["y"]},
+        training_data=df,
+    )
+    model_bq = session_with_bq_cmek.bqclient.get_model(model_name)
+
+    assert model_bq.encryption_configuration.kms_key_name == bq_cmek
+
+
+def test_kms_encryption_bigquery_ml_create_remote_model_warns(
+    bq_cmek, session_with_bq_cmek, bq_connection, dataset_id
+):
+    if not bq_cmek:  # pragma: NO COVER
+        pytest.skip("no cmek set for testing")  # pragma: NO COVER
+
+    model_name = f"{dataset_id}.cmek_remote_model"
+
+    with pytest.warns(UserWarning, match="customer-managed encryption keys"):
+        bigframes.bigquery.ml.create_model(
+            model_name,
+            replace=True,
+            connection_name=bq_connection,
+            options={"endpoint": "gemini-2.5-flash"},
+            session=session_with_bq_cmek,
+        )
+    model_bq = session_with_bq_cmek.bqclient.get_model(model_name)
+
     assert model_bq.encryption_configuration is None

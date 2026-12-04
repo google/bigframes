@@ -13,18 +13,23 @@
 # limitations under the License.
 from __future__ import annotations
 
+import warnings
 from unittest import mock
 
 import pandas as pd
 import pytest
 
 import bigframes.bigquery._operations.ml as ml_ops
+import bigframes.dataframe
+import bigframes.pandas
 import bigframes.session
 
 
 @pytest.fixture
 def mock_session():
-    return mock.create_autospec(spec=bigframes.session.Session)
+    session = mock.create_autospec(spec=bigframes.session.Session)
+    session._bq_kms_key_name = None
+    return session
 
 
 MODEL_SERIES = pd.Series(
@@ -38,6 +43,10 @@ MODEL_SERIES = pd.Series(
 )
 
 MODEL_NAME = "test-project.test-dataset.test-model"
+
+KMS_KEY_NAME = (
+    "projects/test-project/locations/us/keyRings/test-ring/cryptoKeys/test-key"
+)
 
 
 @mock.patch("bigframes.bigquery._operations.ml._get_model_metadata")
@@ -57,6 +66,153 @@ def test_create_model_with_pandas_dataframe(
     generated_sql = mock_session.read_gbq_query.call_args[0][0]
     assert "CREATE MODEL `model_name`" in generated_sql
     assert "AS SELECT * FROM `pandas_df`" in generated_sql
+
+
+@mock.patch("bigframes.bigquery._operations.ml._get_model_metadata")
+@mock.patch("bigframes.pandas.read_gbq_query")
+@mock.patch("bigframes.pandas.get_global_session")
+def test_create_model_adds_kms_key_name_of_global_session(
+    get_global_session_mock,
+    read_gbq_query_mock,
+    _get_model_metadata_mock,
+    mock_session,
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        bigframes.pandas.options.bigquery, "_kms_key_name", KMS_KEY_NAME
+    )
+    mock_session._bq_kms_key_name = KMS_KEY_NAME
+    get_global_session_mock.return_value = mock_session
+    options = {"model_type": "LINEAR_REG"}
+
+    ml_ops.create_model("model_name", options=options, training_data="SELECT 1")
+
+    assert options == {"model_type": "LINEAR_REG"}
+    read_gbq_query_mock.assert_not_called()
+    generated_sql = mock_session._start_query_ml_ddl.call_args[0][0]
+    assert (
+        f"OPTIONS(model_type = 'LINEAR_REG', kms_key_name = '{KMS_KEY_NAME}')"
+        in generated_sql
+    )
+
+
+@mock.patch("bigframes.bigquery._operations.ml._get_model_metadata")
+@mock.patch("bigframes.pandas.read_gbq_query")
+@mock.patch("bigframes.pandas.get_global_session")
+def test_create_model_without_session_or_kms_key_uses_bpd_read_gbq_query(
+    get_global_session_mock,
+    read_gbq_query_mock,
+    _get_model_metadata_mock,
+    mock_session,
+    monkeypatch,
+):
+    monkeypatch.setattr(bigframes.pandas.options.bigquery, "_kms_key_name", None)
+    get_global_session_mock.return_value = mock_session
+
+    ml_ops.create_model(
+        "model_name", options={"model_type": "LINEAR_REG"}, training_data="SELECT 1"
+    )
+
+    read_gbq_query_mock.assert_called_once()
+    assert "kms_key_name" not in read_gbq_query_mock.call_args[0][0]
+    mock_session._start_query_ml_ddl.assert_not_called()
+
+
+@mock.patch("bigframes.bigquery._operations.ml._get_model_metadata")
+def test_create_model_adds_kms_key_name_of_dataframe_session(
+    _get_model_metadata_mock, mock_session
+):
+    mock_session._bq_kms_key_name = KMS_KEY_NAME
+    df = mock.create_autospec(spec=bigframes.dataframe.DataFrame)
+    df._session = mock_session
+    df._to_sql_query.return_value = ("SELECT * FROM `df`", None, None)
+
+    ml_ops.create_model(
+        "model_name", options={"model_type": "LINEAR_REG"}, training_data=df
+    )
+
+    generated_sql = mock_session._start_query_ml_ddl.call_args[0][0]
+    assert f"kms_key_name = '{KMS_KEY_NAME}'" in generated_sql
+
+
+@pytest.mark.parametrize(
+    "option_name",
+    [
+        pytest.param("KMS_KEY_NAME", id="uppercase"),
+        pytest.param("`kms_key_name`", id="quoted"),
+        pytest.param(" kms_key_name ", id="padded"),
+    ],
+)
+@mock.patch("bigframes.bigquery._operations.ml._get_model_metadata")
+def test_create_model_keeps_kms_key_name_from_options(
+    _get_model_metadata_mock, mock_session, option_name
+):
+    mock_session._bq_kms_key_name = KMS_KEY_NAME
+    caller_key = (
+        "projects/test-project/locations/us/keyRings/test-ring/cryptoKeys/caller-key"
+    )
+
+    ml_ops.create_model(
+        "model_name",
+        options={"model_type": "LINEAR_REG", option_name: caller_key},
+        training_data="SELECT 1",
+        session=mock_session,
+    )
+
+    generated_sql = mock_session._start_query_ml_ddl.call_args[0][0]
+    assert (
+        f"OPTIONS(model_type = 'LINEAR_REG', {option_name.strip()} = '{caller_key}')"
+        in generated_sql
+    )
+    assert KMS_KEY_NAME not in generated_sql
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        pytest.param({"endpoint": "gemini-2.5-flash"}, id="endpoint"),
+        pytest.param(
+            {"remote_service_type": "CLOUD_AI_NATURAL_LANGUAGE_V1"},
+            id="remote_service_type",
+        ),
+    ],
+)
+@mock.patch("bigframes.bigquery._operations.ml._get_model_metadata")
+def test_create_model_remote_model_warns_and_omits_kms_key_name(
+    _get_model_metadata_mock, mock_session, options
+):
+    mock_session._bq_kms_key_name = KMS_KEY_NAME
+
+    with pytest.warns(
+        UserWarning,
+        match=r"does not support customer-managed encryption keys.*customer-managed-encryption#limitations",
+    ):
+        ml_ops.create_model(
+            "model_name",
+            connection_name="test-project.us.test-conn",
+            options=options,
+            session=mock_session,
+        )
+
+    generated_sql = mock_session._start_query_ml_ddl.call_args[0][0]
+    assert "REMOTE WITH CONNECTION `test-project.us.test-conn`" in generated_sql
+    assert "kms_key_name" not in generated_sql
+
+
+@mock.patch("bigframes.bigquery._operations.ml._get_model_metadata")
+def test_create_model_remote_model_no_warning_when_kms_key_unset(
+    _get_model_metadata_mock, mock_session
+):
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        ml_ops.create_model(
+            "model_name",
+            connection_name="test-project.us.test-conn",
+            options={"endpoint": "gemini-2.5-flash"},
+            session=mock_session,
+        )
+
+    mock_session.read_gbq_query.assert_called_once()
 
 
 @mock.patch("bigframes.pandas.read_gbq_query")

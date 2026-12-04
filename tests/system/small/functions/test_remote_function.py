@@ -32,8 +32,8 @@ import bigframes.core.events
 import bigframes.dtypes
 import bigframes.exceptions
 import bigframes.session._io.bigquery
-from bigframes.functions import _utils as bff_utils
 from bigframes.functions import function as bff
+from bigframes.functions import utils as bff_utils
 from bigframes.testing.utils import assert_frame_equal, assert_series_equal
 
 _prefixer = test_utils.prefixer.Prefixer("bigframes", "")

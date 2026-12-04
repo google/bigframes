@@ -26,7 +26,7 @@ import bigframes.dataframe
 import bigframes.session.execution_spec
 import bigframes.session.executor
 import bigframes.session.metrics
-from bigframes.functions import _utils, function, udf_def
+from bigframes.functions import function, udf_def, utils
 
 
 # Does not support to_sql, dry_run, peek, cached
@@ -120,7 +120,7 @@ class TestSession(bigframes.session.Session):
         **kwargs,
     ):
         def wrapper(func):
-            udf_sig = _utils.get_func_signature(
+            udf_sig = utils.get_func_signature(
                 func,
                 input_types,
                 output_type,

@@ -1,0 +1,497 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+from __future__ import annotations
+
+import logging
+import os
+import secrets
+import shutil
+import tempfile
+import types
+from typing import cast
+
+import google.api_core.exceptions
+import google.api_core.retry
+import requests
+from google.cloud import functions_v2
+
+import bigframes.formatting_helpers as bf_formatting
+from bigframes.functions import function_template as bff_template
+from bigframes.functions import udf_def, utils
+
+logger = logging.getLogger(__name__)
+
+# https://cloud.google.com/sdk/gcloud/reference/functions/deploy#--ingress-settings
+_INGRESS_SETTINGS_MAP = types.MappingProxyType(
+    {
+        "all": functions_v2.ServiceConfig.IngressSettings.ALLOW_ALL,
+        "internal-only": functions_v2.ServiceConfig.IngressSettings.ALLOW_INTERNAL_ONLY,
+        "internal-and-gclb": functions_v2.ServiceConfig.IngressSettings.ALLOW_INTERNAL_AND_GCLB,
+    }
+)
+
+# https://cloud.google.com/functions/docs/reference/rest/v2/projects.locations.functions#vpconnectoregresssettings
+_VPC_EGRESS_SETTINGS_MAP = types.MappingProxyType(
+    {
+        "all": functions_v2.ServiceConfig.VpcConnectorEgressSettings.ALL_TRAFFIC,
+        "private-ranges-only": functions_v2.ServiceConfig.VpcConnectorEgressSettings.PRIVATE_RANGES_ONLY,
+        "unspecified": functions_v2.ServiceConfig.VpcConnectorEgressSettings.VPC_CONNECTOR_EGRESS_SETTINGS_UNSPECIFIED,
+    }
+)
+
+# Label key used to distinguish client-side retries of our own create_function()
+# RPC (b/437124912) from pre-existing Cloud Functions created by another actor.
+_DEPLOY_NONCE_LABEL_KEY = "bigframes-deploy-nonce"
+
+
+def _get_cloud_function_uri(function: functions_v2.Function | None) -> str:
+    """Safely extract the HTTP URI from a Cloud Function proto."""
+    if function is None or function.service_config is None:
+        return ""
+    return function.service_config.uri or ""
+
+
+def _has_deploy_nonce(function: functions_v2.Function, deploy_nonce: str) -> bool:
+    """Return True if the Cloud Function carries our per-call deploy nonce."""
+    return (function.labels or {}).get(_DEPLOY_NONCE_LABEL_KEY) == deploy_nonce
+
+
+def _generate_cloud_function_code(
+    code_def: udf_def.CodeDef,
+    directory: str,
+    *,
+    udf_signature: udf_def.UdfSignature,
+) -> str:
+    """Generate the cloud function code for a given user defined function."""
+    if code_def.package_requirements:
+        utils._validate_package_requirements(code_def.package_requirements)
+        requirements_txt = os.path.join(directory, "requirements.txt")
+        with open(requirements_txt, "w") as f:
+            f.write("\n".join(code_def.package_requirements))
+
+    return bff_template.generate_cloud_function_main_code(
+        code_def,
+        directory,
+        udf_signature=udf_signature,
+    )
+
+
+class CloudFunctionClient:
+    """Client for deploying, looking up, validating, and deleting Cloud Functions v2."""
+
+    def __init__(
+        self,
+        gcp_project_id: str,
+        cf_location: str,
+        cloud_functions_client: functions_v2.FunctionServiceClient,
+    ):
+        self._gcp_project_id = gcp_project_id
+        self._cf_location = cf_location
+        self._cloud_functions_client = cloud_functions_client
+
+    def get_cloud_function_fully_qualified_parent(self) -> str:
+        """Get the fully qualified parent for a cloud function."""
+        return self._cloud_functions_client.common_location_path(
+            self._gcp_project_id, self._cf_location
+        )
+
+    def get_cloud_function_fully_qualified_name(self, name: str) -> str:
+        """Get the fully qualified name for a cloud function."""
+        return self._cloud_functions_client.function_path(
+            self._gcp_project_id, self._cf_location, name
+        )
+
+    def _canonical_cloud_build_service_account(
+        self, cloud_build_service_account: str
+    ) -> str:
+        return (
+            cloud_build_service_account
+            if "/" in cloud_build_service_account
+            else f"projects/{self._gcp_project_id}/serviceAccounts/{cloud_build_service_account}"
+        )
+
+    def _matches_build_config(
+        self,
+        build_config: functions_v2.BuildConfig,
+        config: udf_def.CloudRunFunctionConfig,
+    ) -> bool:
+        """Verify runtime and build-time fields on an existing BuildConfig."""
+        if build_config.runtime != utils.get_python_version(is_compat=True):
+            return False
+        if config.docker_repository is not None:
+            if build_config.docker_repository != config.docker_repository:
+                return False
+        if config.cloud_build_service_account is not None:
+            expected_build_sa = self._canonical_cloud_build_service_account(
+                config.cloud_build_service_account
+            )
+            if build_config.service_account != expected_build_sa:
+                return False
+        return True
+
+    def _matches_service_config(
+        self,
+        service_config: functions_v2.ServiceConfig,
+        config: udf_def.CloudRunFunctionConfig,
+    ) -> bool:
+        """Verify security-critical runtime fields on an existing ServiceConfig."""
+        expected_ingress = _INGRESS_SETTINGS_MAP.get(config.ingress_settings)
+        if (
+            expected_ingress is None
+            or service_config.ingress_settings != expected_ingress
+        ):
+            return False
+
+        if config.cloud_run_service_account is not None:
+            if service_config.service_account_email != config.cloud_run_service_account:
+                return False
+
+        if config.vpc_connector is not None:
+            if service_config.vpc_connector != config.vpc_connector:
+                return False
+            expected_egress = _VPC_EGRESS_SETTINGS_MAP.get(
+                config.vpc_connector_egress_settings
+            )
+            if (
+                expected_egress is None
+                or service_config.vpc_connector_egress_settings != expected_egress
+            ):
+                return False
+        elif service_config.vpc_connector:
+            return False
+
+        return True
+
+    def _matches_cloud_function_config(
+        self,
+        existing: functions_v2.Function,
+        config: udf_def.CloudRunFunctionConfig,
+    ) -> bool:
+        """Verify security-critical and runtime fields on an existing Cloud Function."""
+        if existing.service_config is None or existing.build_config is None:
+            return False
+        if (existing.kms_key_name or None) != (config.kms_key_name or None):
+            return False
+        return self._matches_build_config(
+            existing.build_config, config
+        ) and self._matches_service_config(existing.service_config, config)
+
+    def get_cloud_function(self, name: str) -> functions_v2.Function | None:
+        """Fetch a Cloud Function resource if it exists, otherwise return None."""
+        fully_qualified_name = self.get_cloud_function_fully_qualified_name(name)
+        try:
+            return self._cloud_functions_client.get_function(name=fully_qualified_name)
+        except google.api_core.exceptions.NotFound:
+            return None
+
+    @google.api_core.retry.Retry(
+        predicate=google.api_core.retry.if_exception_type(ValueError),
+        initial=1.0,
+        maximum=10.0,
+        multiplier=2.0,
+        deadline=300.0,  # Wait up to 5 minutes for propagation
+    )
+    def _get_cloud_function_endpoint_with_retry(self, name: str) -> str:
+        endpoint = _get_cloud_function_uri(self.get_cloud_function(name))
+        if not endpoint:
+            # Raising ValueError triggers the retry predicate
+            raise ValueError(f"Endpoint for {name} not yet available.")
+        return endpoint
+
+    def _validate_reusable_cloud_function(
+        self,
+        name: str,
+        existing: functions_v2.Function,
+        expected_config: udf_def.CloudRunFunctionConfig,
+    ) -> None:
+        """Raise ValueError if an existing Cloud Function is not safe to reuse."""
+        if not self._matches_cloud_function_config(existing, expected_config):
+            raise bf_formatting.create_exception_with_feedback_link(
+                ValueError,
+                f"Existing cloud function '{name}' does not match the "
+                "requested configuration. Pass reuse=False to deploy a new "
+                "cloud function.",
+            )
+
+    def find_reusable_cloud_function_endpoint(
+        self,
+        name: str,
+        expected_config: udf_def.CloudRunFunctionConfig,
+    ) -> str | None:
+        """Return the HTTP endpoint of an existing reusable Cloud Function, or None.
+
+        Verifies that the existing Cloud Function matches security-critical
+        configuration before reusing it, and waits for URL propagation if the
+        function exists with an empty URI.
+        """
+        # Validate requested service_config eagerly before issuing a get_function RPC.
+        self._build_cloud_function_service_config(expected_config)
+        existing = self.get_cloud_function(name)
+        if existing is None:
+            return None
+
+        self._validate_reusable_cloud_function(name, existing, expected_config)
+        uri = _get_cloud_function_uri(existing)
+        if not uri:
+            return self._get_cloud_function_endpoint_with_retry(name)
+        return uri
+
+    def _upload_cloud_function_source(
+        self, config: udf_def.CloudRunFunctionConfig
+    ) -> tuple[str, functions_v2.StorageSource]:
+        """Generate, zip, and upload Cloud Function source code to GCS."""
+        with tempfile.TemporaryDirectory() as scratch_dir:
+            # Keep the generated sources in a subdirectory so the archive can be
+            # written inside the 0700 TemporaryDirectory. shutil.make_archive
+            # appends ".zip" to base_name, so archiving `directory` into itself
+            # would leave a world-readable copy of the (pickled) user code as a
+            # sibling of the temp dir that also survives the cleanup.
+            directory = os.path.join(scratch_dir, "src")
+            os.mkdir(directory)
+            entry_point = _generate_cloud_function_code(
+                config.code,
+                directory,
+                udf_signature=config.signature,
+            )
+            archive_path = shutil.make_archive(
+                os.path.join(scratch_dir, "source"), "zip", directory
+            )
+
+            upload_url_request = functions_v2.GenerateUploadUrlRequest(
+                kms_key_name=config.kms_key_name
+            )
+            upload_url_request.parent = self.get_cloud_function_fully_qualified_parent()
+            upload_url_response = self._cloud_functions_client.generate_upload_url(
+                request=upload_url_request
+            )
+
+            with open(archive_path, "rb") as f:
+                response = requests.put(
+                    upload_url_response.upload_url,
+                    data=f,
+                    headers={"content-type": "application/zip"},
+                )
+                if response.status_code != 200:
+                    raise bf_formatting.create_exception_with_feedback_link(
+                        RuntimeError,
+                        f"Failed to upload user code. code={response.status_code}, reason={response.reason}, text={response.text}",
+                    )
+
+        return entry_point, upload_url_response.storage_source
+
+    def _build_cloud_function_build_config(
+        self,
+        config: udf_def.CloudRunFunctionConfig,
+        *,
+        entry_point: str,
+        storage_source: functions_v2.StorageSource,
+    ) -> functions_v2.BuildConfig:
+        """Build the Cloud Functions v2 BuildConfig proto."""
+        # We are creating cloud function source code from the currently running
+        # python version. Use the same version to deploy. This is necessary
+        # because cloudpickle serialization done in one python version and
+        # deserialization done in another python version doesn't work.
+        # TODO(shobs): Figure out how to achieve version compatibility, specially
+        # when pickle (internally used by cloudpickle) guarantees that:
+        # https://docs.python.org/3/library/pickle.html#:~:text=The%20pickle%20serialization%20format%20is,unique%20breaking%20change%20language%20boundary.
+        build_config = functions_v2.BuildConfig()
+        build_config.runtime = utils.get_python_version(is_compat=True)
+        build_config.entry_point = entry_point
+        build_config.source = functions_v2.Source()
+        build_config.source.storage_source = functions_v2.StorageSource()
+        build_config.source.storage_source.bucket = storage_source.bucket
+        build_config.source.storage_source.object_ = storage_source.object_
+        if config.docker_repository is not None:
+            build_config.docker_repository = config.docker_repository
+        if config.cloud_build_service_account is not None:
+            build_config.service_account = self._canonical_cloud_build_service_account(
+                config.cloud_build_service_account
+            )
+        return build_config
+
+    def _build_cloud_function_service_config(
+        self, config: udf_def.CloudRunFunctionConfig
+    ) -> functions_v2.ServiceConfig:
+        """Build and validate the Cloud Functions v2 ServiceConfig proto."""
+        service_config = functions_v2.ServiceConfig()
+        if config.memory_mib is not None:
+            service_config.available_memory = f"{config.memory_mib}Mi"
+        if config.cpus is not None:
+            service_config.available_cpu = str(config.cpus)
+        if config.timeout_seconds is not None:
+            if config.timeout_seconds > 1200:
+                raise bf_formatting.create_exception_with_feedback_link(
+                    ValueError,
+                    "BigQuery remote function can wait only up to 20 minutes"
+                    ", see for more details "
+                    "https://cloud.google.com/bigquery/quotas#remote_function_limits.",
+                )
+            service_config.timeout_seconds = config.timeout_seconds
+        if config.max_instance_count is not None:
+            service_config.max_instance_count = config.max_instance_count
+        if config.vpc_connector is not None:
+            service_config.vpc_connector = config.vpc_connector
+            egress_setting = config.vpc_connector_egress_settings
+            if egress_setting not in _VPC_EGRESS_SETTINGS_MAP:
+                raise bf_formatting.create_exception_with_feedback_link(
+                    ValueError,
+                    f"'{egress_setting}' is not one of the supported vpc egress settings values: {list(_VPC_EGRESS_SETTINGS_MAP)}",
+                )
+            service_config.vpc_connector_egress_settings = cast(
+                functions_v2.ServiceConfig.VpcConnectorEgressSettings,
+                _VPC_EGRESS_SETTINGS_MAP[egress_setting],
+            )
+        if config.cloud_run_service_account:
+            service_config.service_account_email = config.cloud_run_service_account
+        if config.concurrency:
+            service_config.max_instance_request_concurrency = config.concurrency
+
+        # Functions framework use environment variables to pass config to gunicorn
+        # See https://github.com/GoogleCloudPlatform/functions-framework-python/issues/241
+        # Code: https://github.com/GoogleCloudPlatform/functions-framework-python/blob/v3.10.1/src/functions_framework/_http/gunicorn.py#L37-L43
+        env_vars = {}
+        if config.workers:
+            env_vars["WORKERS"] = str(config.workers)
+        if config.threads:
+            env_vars["THREADS"] = str(config.threads)
+        if env_vars:
+            service_config.environment_variables = env_vars
+
+        if config.ingress_settings not in _INGRESS_SETTINGS_MAP:
+            raise bf_formatting.create_exception_with_feedback_link(
+                ValueError,
+                f"'{config.ingress_settings}' not one of the supported ingress settings values: {list(_INGRESS_SETTINGS_MAP)}",
+            )
+        service_config.ingress_settings = cast(
+            functions_v2.ServiceConfig.IngressSettings,
+            _INGRESS_SETTINGS_MAP[config.ingress_settings],
+        )
+        return service_config
+
+    def _build_create_function_request(
+        self,
+        name: str,
+        config: udf_def.CloudRunFunctionConfig,
+        *,
+        build_config: functions_v2.BuildConfig,
+        service_config: functions_v2.ServiceConfig,
+        deploy_nonce: str,
+    ) -> functions_v2.CreateFunctionRequest:
+        """Assemble a Cloud Functions v2 CreateFunctionRequest."""
+        function = functions_v2.Function()
+        function.name = self.get_cloud_function_fully_qualified_name(name)
+        function.build_config = build_config
+        function.service_config = service_config
+        if config.kms_key_name:
+            function.kms_key_name = config.kms_key_name
+        function.labels = {_DEPLOY_NONCE_LABEL_KEY: deploy_nonce}
+
+        request = functions_v2.CreateFunctionRequest()
+        request.parent = self.get_cloud_function_fully_qualified_parent()
+        request.function_id = name
+        request.function = function
+        return request
+
+    def _resolve_existing_cloud_function_endpoint(
+        self,
+        name: str,
+        config: udf_def.CloudRunFunctionConfig,
+        *,
+        deploy_nonce: str,
+        maybe_reuse: bool,
+    ) -> str | None:
+        """Return the endpoint (possibly empty if still propagating) if reusable, else None."""
+        existing = self.get_cloud_function(name)
+        if existing is None:
+            return None
+
+        if _has_deploy_nonce(existing, deploy_nonce):
+            # b/437124912: Client retry after attempt #1 succeeded.
+            return _get_cloud_function_uri(existing)
+        if maybe_reuse and self._matches_cloud_function_config(existing, config):
+            # Concurrent reuse=True deployment with matching config.
+            return _get_cloud_function_uri(existing)
+        return None
+
+    def create_cloud_function(
+        self,
+        name: str,
+        func_def: udf_def.CloudRunFunctionConfig,
+        *,
+        maybe_reuse: bool = False,
+    ) -> str:
+        """Create a cloud function from the given user defined function."""
+        # Validate and build service_config before uploading source to GCS so
+        # invalid settings fail fast.
+        service_config = self._build_cloud_function_service_config(func_def)
+        entry_point, storage_source = self._upload_cloud_function_source(func_def)
+        build_config = self._build_cloud_function_build_config(
+            func_def,
+            entry_point=entry_point,
+            storage_source=storage_source,
+        )
+
+        # Tag this creation attempt with a per-call nonce so that if
+        # create_function() retries after succeeding on the server
+        # (b/437124912), we can verify the AlreadyExists resource is ours
+        # rather than a pre-existing function created by another actor.
+        deploy_nonce = secrets.token_hex(16)
+        create_function_request = self._build_create_function_request(
+            name,
+            func_def,
+            build_config=build_config,
+            service_config=service_config,
+            deploy_nonce=deploy_nonce,
+        )
+
+        # Create the cloud function and wait for it to be ready to use
+        try:
+            operation = self._cloud_functions_client.create_function(
+                request=create_function_request
+            )
+            # operation.result() returns the Function object upon completion
+            function_obj = operation.result()
+            endpoint = _get_cloud_function_uri(function_obj)
+        except google.api_core.exceptions.AlreadyExists:
+            resolved_endpoint = self._resolve_existing_cloud_function_endpoint(
+                name,
+                func_def,
+                deploy_nonce=deploy_nonce,
+                maybe_reuse=maybe_reuse,
+            )
+            if resolved_endpoint is None:
+                raise
+            endpoint = resolved_endpoint
+
+        # Fetch the endpoint with retries if it wasn't returned by the operation
+        if not endpoint:
+            try:
+                endpoint = self._get_cloud_function_endpoint_with_retry(name)
+            except Exception as e:
+                raise bf_formatting.create_exception_with_feedback_link(
+                    ValueError, f"Couldn't fetch the http endpoint: {e}"
+                )
+
+        logger.info(f"Successfully created cloud function {name} with uri ({endpoint})")
+        return endpoint
+
+    def delete_cloud_function(self, cloud_function_name: str) -> None:
+        try:
+            self._cloud_functions_client.delete_function(
+                name=self.get_cloud_function_fully_qualified_name(cloud_function_name)
+            )
+        except google.api_core.exceptions.NotFound:
+            # The cloud function may have already been deleted.
+            pass

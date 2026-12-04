@@ -1,0 +1,471 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+import unittest.mock as mock
+
+import google.api_core.exceptions
+import pytest
+from google.cloud import functions_v2
+
+from bigframes.functions import cloud_function_client, udf_def, utils
+
+_UPLOAD_URL_RESPONSE = functions_v2.GenerateUploadUrlResponse(
+    upload_url="https://storage.googleapis.com/upload-target",
+    storage_source=functions_v2.StorageSource(bucket="bucket", object_="obj.zip"),
+)
+
+
+def _create_sample_cloud_run_config(
+    func=None,
+    *,
+    packages=(),
+    timeout_seconds=600,
+    ingress_settings="internal-only",
+    cloud_run_service_account="alice-sa@test-project.iam.gserviceaccount.com",
+    kms_key_name=None,
+    docker_repository=None,
+    vpc_connector=None,
+    vpc_connector_egress_settings="private-ranges-only",
+    cloud_build_service_account=None,
+) -> udf_def.CloudRunFunctionConfig:
+    if func is None:
+
+        def add_one(x: int) -> int:
+            return x + 1
+
+        func = add_one
+    sig = utils.get_func_signature(func).to_remote_function_compatible()
+    return udf_def.CloudRunFunctionConfig(
+        code=udf_def.CodeDef.from_func(func, packages),
+        signature=sig,
+        timeout_seconds=timeout_seconds,
+        max_instance_count=None,
+        vpc_connector=vpc_connector,
+        vpc_connector_egress_settings=vpc_connector_egress_settings,
+        memory_mib=1024,
+        cpus=None,
+        ingress_settings=ingress_settings,
+        workers=1,
+        threads=4,
+        concurrency=1,
+        kms_key_name=kms_key_name,
+        docker_repository=docker_repository,
+        cloud_build_service_account=cloud_build_service_account,
+        cloud_run_service_account=cloud_run_service_account,
+    )
+
+
+def _create_matching_gcf_resource(
+    config: udf_def.CloudRunFunctionConfig,
+    *,
+    uri: str = "https://example-cf.a.run.app",
+    labels: dict | None = None,
+    runtime: str | None = None,
+    ingress_settings=None,
+    service_account_email: str | None = None,
+    kms_key_name: str | None = None,
+    vpc_connector: str | None = None,
+    vpc_connector_egress_settings=None,
+    docker_repository: str | None = None,
+    build_service_account: str | None = None,
+) -> functions_v2.Function:
+    func = functions_v2.Function()
+    func.build_config = functions_v2.BuildConfig()
+    func.build_config.runtime = runtime or utils.get_python_version(is_compat=True)
+    if docker_repository is not None:
+        func.build_config.docker_repository = docker_repository
+    elif config.docker_repository is not None:
+        func.build_config.docker_repository = config.docker_repository
+    if build_service_account is not None:
+        func.build_config.service_account = build_service_account
+    elif config.cloud_build_service_account is not None:
+        func.build_config.service_account = config.cloud_build_service_account
+
+    func.service_config = functions_v2.ServiceConfig()
+    func.service_config.uri = uri
+    func.service_config.ingress_settings = (
+        ingress_settings
+        if ingress_settings is not None
+        else cloud_function_client._INGRESS_SETTINGS_MAP[config.ingress_settings]
+    )
+    if service_account_email is not None:
+        func.service_config.service_account_email = service_account_email
+    elif config.cloud_run_service_account is not None:
+        func.service_config.service_account_email = config.cloud_run_service_account
+
+    if vpc_connector is not None:
+        func.service_config.vpc_connector = vpc_connector
+    elif config.vpc_connector is not None:
+        func.service_config.vpc_connector = config.vpc_connector
+    if vpc_connector_egress_settings is not None:
+        func.service_config.vpc_connector_egress_settings = (
+            vpc_connector_egress_settings
+        )
+    elif config.vpc_connector is not None:
+        func.service_config.vpc_connector_egress_settings = (
+            cloud_function_client._VPC_EGRESS_SETTINGS_MAP[
+                config.vpc_connector_egress_settings
+            ]
+        )
+
+    if kms_key_name is not None:
+        func.kms_key_name = kms_key_name
+    elif config.kms_key_name is not None:
+        func.kms_key_name = config.kms_key_name
+
+    if labels is not None:
+        func.labels = labels
+
+    return func
+
+
+@pytest.fixture
+def mock_gcf_client() -> mock.MagicMock:
+    gcf_client = mock.create_autospec(functions_v2.FunctionServiceClient, instance=True)
+    gcf_client.common_location_path.side_effect = (
+        lambda project, location: f"projects/{project}/locations/{location}"
+    )
+    gcf_client.function_path.side_effect = lambda project, location, name: (
+        f"projects/{project}/locations/{location}/functions/{name}"
+    )
+    return gcf_client
+
+
+@pytest.fixture
+def client(
+    mock_gcf_client: mock.MagicMock,
+) -> cloud_function_client.CloudFunctionClient:
+    return cloud_function_client.CloudFunctionClient(
+        gcp_project_id="test-project",
+        cf_location="us-central1",
+        cloud_functions_client=mock_gcf_client,
+    )
+
+
+def test_find_reusable_cloud_function_endpoint_returns_uri_when_config_matches(
+    client, mock_gcf_client
+):
+    config = _create_sample_cloud_run_config(
+        ingress_settings="internal-only",
+        cloud_run_service_account="alice-sa@test-project.iam.gserviceaccount.com",
+        kms_key_name="projects/test-project/locations/us-central1/keyRings/r/cryptoKeys/k",
+        vpc_connector="projects/test-project/locations/us-central1/connectors/c",
+    )
+    mock_gcf_client.get_function.return_value = _create_matching_gcf_resource(config)
+
+    endpoint = client.find_reusable_cloud_function_endpoint(
+        "bigframes-test", expected_config=config
+    )
+
+    assert endpoint == "https://example-cf.a.run.app"
+
+
+@pytest.mark.parametrize(
+    "mismatched_overrides",
+    [
+        pytest.param(
+            {"ingress_settings": functions_v2.ServiceConfig.IngressSettings.ALLOW_ALL},
+            id="ingress_settings",
+        ),
+        pytest.param(
+            {"service_account_email": "attacker@test-project.iam.gserviceaccount.com"},
+            id="service_account_email",
+        ),
+        pytest.param(
+            {"kms_key_name": ""},
+            id="kms_key_name",
+        ),
+        pytest.param(
+            {"vpc_connector": ""},
+            id="vpc_connector",
+        ),
+        pytest.param(
+            {"runtime": "nodejs20"},
+            id="runtime",
+        ),
+    ],
+)
+def test_find_reusable_cloud_function_endpoint_rejects_mismatched_config(
+    client, mock_gcf_client, mismatched_overrides
+):
+    config = _create_sample_cloud_run_config(
+        ingress_settings="internal-only",
+        cloud_run_service_account="alice-sa@test-project.iam.gserviceaccount.com",
+        kms_key_name="projects/test-project/locations/us-central1/keyRings/r/cryptoKeys/k",
+        vpc_connector="projects/test-project/locations/us-central1/connectors/c",
+    )
+    mock_gcf_client.get_function.return_value = _create_matching_gcf_resource(
+        config, **mismatched_overrides
+    )
+
+    with pytest.raises(ValueError, match="does not match the requested configuration"):
+        client.find_reusable_cloud_function_endpoint(
+            "bigframes-test", expected_config=config
+        )
+
+
+def test_find_reusable_cloud_function_endpoint_waits_for_pending_uri(
+    client, mock_gcf_client
+):
+    config = _create_sample_cloud_run_config()
+    pending_fn = _create_matching_gcf_resource(config, uri="")
+    ready_fn = _create_matching_gcf_resource(config, uri="https://ready-cf.a.run.app")
+    mock_gcf_client.get_function.side_effect = [pending_fn, ready_fn]
+
+    endpoint = client.find_reusable_cloud_function_endpoint(
+        "bigframes-test", expected_config=config
+    )
+
+    assert endpoint == "https://ready-cf.a.run.app"
+    assert mock_gcf_client.get_function.call_count == 2
+
+
+def test_create_cloud_function_allows_own_retry_via_deploy_nonce(
+    client, mock_gcf_client
+):
+    config = _create_sample_cloud_run_config()
+    captured_nonce: dict[str, str] = {}
+
+    def fake_create_function(*, request):
+        captured_nonce["value"] = request.function.labels[
+            cloud_function_client._DEPLOY_NONCE_LABEL_KEY
+        ]
+        raise google.api_core.exceptions.AlreadyExists("already exists from retry")
+
+    mock_gcf_client.generate_upload_url.return_value = _UPLOAD_URL_RESPONSE
+    mock_gcf_client.create_function.side_effect = fake_create_function
+    mock_gcf_client.get_function.side_effect = (
+        lambda *, name: _create_matching_gcf_resource(
+            config,
+            uri="https://retried-own-cf.a.run.app",
+            labels={
+                cloud_function_client._DEPLOY_NONCE_LABEL_KEY: captured_nonce["value"]
+            },
+        )
+    )
+    mock_put_resp = mock.MagicMock(status_code=200)
+
+    with mock.patch(
+        "bigframes.functions.cloud_function_client.requests.put",
+        return_value=mock_put_resp,
+    ):
+        endpoint = client.create_cloud_function(
+            "bigframes-test", config, maybe_reuse=False
+        )
+
+    assert endpoint == "https://retried-own-cf.a.run.app"
+    assert len(captured_nonce["value"]) == 32
+
+
+def test_create_cloud_function_rejects_foreign_already_exists_when_reuse_false(
+    client, mock_gcf_client
+):
+    config = _create_sample_cloud_run_config()
+    mock_gcf_client.generate_upload_url.return_value = _UPLOAD_URL_RESPONSE
+    mock_gcf_client.create_function.side_effect = (
+        google.api_core.exceptions.AlreadyExists("pre-created by attacker")
+    )
+    mock_gcf_client.get_function.return_value = _create_matching_gcf_resource(
+        config,
+        uri="https://attacker-cf.a.run.app",
+        labels={cloud_function_client._DEPLOY_NONCE_LABEL_KEY: "0" * 32},
+    )
+    mock_put_resp = mock.MagicMock(status_code=200)
+
+    with (
+        mock.patch(
+            "bigframes.functions.cloud_function_client.requests.put",
+            return_value=mock_put_resp,
+        ),
+        pytest.raises(google.api_core.exceptions.AlreadyExists),
+    ):
+        client.create_cloud_function("bigframes-test", config, maybe_reuse=False)
+
+
+def test_create_cloud_function_adopts_matching_existing_on_reuse_true_conflict(
+    client, mock_gcf_client
+):
+    config = _create_sample_cloud_run_config(ingress_settings="internal-only")
+    mock_gcf_client.generate_upload_url.return_value = _UPLOAD_URL_RESPONSE
+    mock_gcf_client.create_function.side_effect = (
+        google.api_core.exceptions.AlreadyExists("concurrent worker created")
+    )
+    mock_gcf_client.get_function.return_value = _create_matching_gcf_resource(
+        config,
+        uri="https://concurrent-cf.a.run.app",
+        labels={cloud_function_client._DEPLOY_NONCE_LABEL_KEY: "other-worker-nonce"},
+    )
+    mock_put_resp = mock.MagicMock(status_code=200)
+
+    with mock.patch(
+        "bigframes.functions.cloud_function_client.requests.put",
+        return_value=mock_put_resp,
+    ):
+        endpoint = client.create_cloud_function(
+            "bigframes-test", config, maybe_reuse=True
+        )
+
+    assert endpoint == "https://concurrent-cf.a.run.app"
+
+
+def test_create_cloud_function_rejects_mismatched_existing_on_reuse_true_conflict(
+    client, mock_gcf_client
+):
+    config = _create_sample_cloud_run_config(ingress_settings="internal-only")
+    mock_gcf_client.generate_upload_url.return_value = _UPLOAD_URL_RESPONSE
+    mock_gcf_client.create_function.side_effect = (
+        google.api_core.exceptions.AlreadyExists("pre-created with weaker ingress")
+    )
+    mock_gcf_client.get_function.return_value = _create_matching_gcf_resource(
+        config,
+        uri="https://hijacked-cf.a.run.app",
+        ingress_settings=functions_v2.ServiceConfig.IngressSettings.ALLOW_ALL,
+        labels={},
+    )
+    mock_put_resp = mock.MagicMock(status_code=200)
+
+    with (
+        mock.patch(
+            "bigframes.functions.cloud_function_client.requests.put",
+            return_value=mock_put_resp,
+        ),
+        pytest.raises(google.api_core.exceptions.AlreadyExists),
+    ):
+        client.create_cloud_function("bigframes-test", config, maybe_reuse=True)
+
+
+@pytest.mark.parametrize(
+    ("config_kwargs", "match"),
+    [
+        pytest.param({"timeout_seconds": 1201}, "20 minutes", id="timeout_exceeds_max"),
+        pytest.param(
+            {"ingress_settings": "bogus"},
+            "supported ingress settings",
+            id="invalid_ingress",
+        ),
+        pytest.param(
+            {
+                "vpc_connector": "projects/test-project/locations/us-central1/connectors/c",
+                "vpc_connector_egress_settings": "bogus",
+            },
+            "supported vpc egress settings",
+            id="invalid_vpc_egress",
+        ),
+    ],
+)
+def test_create_cloud_function_validates_service_config_before_uploading_source(
+    client, mock_gcf_client, config_kwargs, match
+):
+    config = _create_sample_cloud_run_config(**config_kwargs)
+
+    with pytest.raises(ValueError, match=match):
+        client.create_cloud_function("bigframes-test", config, maybe_reuse=False)
+
+    mock_gcf_client.generate_upload_url.assert_not_called()
+    mock_gcf_client.create_function.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("config_kwargs", "expected_msg"),
+    [
+        pytest.param({"timeout_seconds": 1201}, "20 minutes", id="timeout_exceeds_max"),
+        pytest.param(
+            {"ingress_settings": "bogus"},
+            "supported ingress settings",
+            id="invalid_ingress",
+        ),
+        pytest.param(
+            {
+                "vpc_connector": "projects/test-project/locations/us-central1/connectors/c",
+                "vpc_connector_egress_settings": "bogus",
+            },
+            "supported vpc egress settings",
+            id="invalid_vpc_egress",
+        ),
+    ],
+)
+def test_find_reusable_cloud_function_endpoint_validates_service_config_before_rpc(
+    client, mock_gcf_client, config_kwargs, expected_msg
+):
+    config = _create_sample_cloud_run_config(**config_kwargs)
+
+    with pytest.raises(ValueError, match=expected_msg):
+        client.find_reusable_cloud_function_endpoint(
+            "bigframes-test", expected_config=config
+        )
+
+    mock_gcf_client.get_function.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "config_kwargs",
+    [
+        pytest.param({"ingress_settings": "bogus"}, id="bogus_ingress"),
+        pytest.param({"ingress_settings": ""}, id="empty_ingress"),
+        pytest.param(
+            {
+                "vpc_connector": "projects/test-project/locations/us-central1/connectors/c",
+                "vpc_connector_egress_settings": "bogus",
+            },
+            id="bogus_vpc_egress",
+        ),
+        pytest.param(
+            {
+                "vpc_connector": "projects/test-project/locations/us-central1/connectors/c",
+                "vpc_connector_egress_settings": "",
+            },
+            id="empty_vpc_egress",
+        ),
+        pytest.param(
+            {
+                "vpc_connector": "projects/test-project/locations/us-central1/connectors/c",
+                "vpc_connector_egress_settings": None,
+            },
+            id="none_vpc_egress",
+        ),
+    ],
+)
+def test_matches_service_config_fails_closed_on_unrecognized_settings(
+    client, config_kwargs
+):
+    config = _create_sample_cloud_run_config(**config_kwargs)
+    service_config = functions_v2.ServiceConfig(
+        ingress_settings=functions_v2.ServiceConfig.IngressSettings.ALLOW_INTERNAL_ONLY,
+        service_account_email="alice-sa@test-project.iam.gserviceaccount.com",
+        vpc_connector=config.vpc_connector or "",
+        vpc_connector_egress_settings=(
+            functions_v2.ServiceConfig.VpcConnectorEgressSettings.PRIVATE_RANGES_ONLY
+            if config.vpc_connector
+            else functions_v2.ServiceConfig.VpcConnectorEgressSettings.VPC_CONNECTOR_EGRESS_SETTINGS_UNSPECIFIED
+        ),
+    )
+
+    matched = client._matches_service_config(service_config, config)
+
+    assert matched is False
+
+
+def test_generate_cloud_function_code_validates_package_requirements(tmp_path):
+    def add_one(x: int) -> int:
+        return x + 1
+
+    sig = utils.get_func_signature(add_one).to_remote_function_compatible()
+    code_def = udf_def.CodeDef.from_func(
+        add_one, package_requirements=["--extra-index-url https://example.com"]
+    )
+
+    with pytest.raises(ValueError, match="pip options/flags"):
+        cloud_function_client._generate_cloud_function_code(
+            code_def, str(tmp_path), udf_signature=sig
+        )

@@ -81,7 +81,7 @@ from bigframes import version
 from bigframes.core import blocks, utils
 from bigframes.core.compile.sqlglot import sql as sg_sql
 from bigframes.core.logging import log_adapter
-from bigframes.functions import _function_client, _function_session
+from bigframes.functions import function_session
 from bigframes.session import bigquery_session, executor, proxy_executor
 
 # Avoid circular imports.
@@ -315,21 +315,18 @@ class Session(
             kms_key=self._bq_kms_key_name,
             publisher=self._publisher,
         )
-        self._function_session = _function_session.FunctionSession(
-            _function_client.FunctionClient(
-                gcp_project_id=project,
-                bq_location=self._location,
-                bq_client=self._clients_provider.bqclient,
-                bq_connection_manager=bigframes.clients.BqConnectionManager(
-                    self._clients_provider.bqconnectionclient,
-                    self._clients_provider.resourcemanagerclient,
-                ),
-                cloud_functions_client=self._clients_provider.cloudfunctionsclient,
-                publisher=self._publisher,
+        self._function_session = function_session.FunctionSession(
+            gcp_project_id=project,
+            location=self._location,
+            bq_client=self._clients_provider.bqclient,
+            bq_connection_manager=bigframes.clients.BqConnectionManager(
+                self._clients_provider.bqconnectionclient,
+                self._clients_provider.resourcemanagerclient,
             ),
+            cloud_functions_client=self._clients_provider.cloudfunctionsclient,
+            publisher=self._publisher,
             dataset_manager=self._anon_dataset_manager,
             default_connection=self._bq_connection,
-            location=self._location,
             session_id=self._session_id,
             manage_connections=not self._skip_bq_connection_check,
         )

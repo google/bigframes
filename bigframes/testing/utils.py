@@ -28,7 +28,7 @@ import pytest
 from google.cloud import bigquery, functions_v2
 from google.cloud.functions_v2.types import functions
 
-import bigframes.functions._utils as bff_utils
+import bigframes.functions.utils as bff_utils
 import bigframes.pandas as bpd
 from bigframes import operations as ops
 from bigframes.core import expression as ex

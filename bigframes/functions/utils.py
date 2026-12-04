@@ -20,28 +20,18 @@ import json
 import sys
 import typing
 import warnings
-from typing import Any, Optional, Sequence, Set, cast
+from typing import Any, Optional, Sequence
 
 import cloudpickle
-import google.api_core.exceptions
 import numpy
 import pandas
 import pyarrow
-from google.cloud import bigquery, functions_v2
+from google.cloud import bigquery
 from packaging.requirements import InvalidRequirement, Requirement
 
 import bigframes.exceptions as bfe
 import bigframes.formatting_helpers as bf_formatting
-from bigframes.functions import function_typing, udf_def
-
-# Naming convention for the function artifacts
-_BIGFRAMES_FUNCTION_PREFIX = "bigframes"
-_BQ_FUNCTION_NAME_SEPERATOR = "_"
-_GCF_FUNCTION_NAME_SEPERATOR = "-"
-
-# Protocol version 4 is available in python version 3.4 and above
-# https://docs.python.org/3/library/pickle.html#data-stream-format
-_pickle_protocol_version = 4
+from bigframes.functions import constants, function_typing, udf_def
 
 
 def gcf_location_from_bq_location(bq_location: str) -> str:
@@ -150,70 +140,6 @@ def get_updated_package_requirements(
     return sorted(result)
 
 
-def clean_up_by_session_id(
-    bqclient: bigquery.Client,
-    gcfclient: functions_v2.FunctionServiceClient,
-    dataset: bigquery.DatasetReference,
-    session_id: str,
-):
-    """Delete remote function artifacts for a session id, where the session id
-    was not necessarily created in the current runtime. This is useful if the
-    user worked with a BigQuery DataFrames session previously and remembered the
-    session id, and now wants to clean up its temporary resources at a later
-    point in time.
-    """
-
-    # First clean up the BQ remote functions and then the underlying cloud
-    # functions, so that at no point we are left with a remote function that is
-    # pointing to a cloud function that does not exist
-
-    endpoints_to_be_deleted: Set[str] = set()
-    match_prefix = "".join(
-        [
-            _BIGFRAMES_FUNCTION_PREFIX,
-            _BQ_FUNCTION_NAME_SEPERATOR,
-            session_id,
-            _BQ_FUNCTION_NAME_SEPERATOR,
-        ]
-    )
-    for routine in bqclient.list_routines(dataset):
-        routine = cast(bigquery.Routine, routine)
-
-        # skip past the routines not belonging to the given session id, or
-        # non-remote-function routines
-        if (
-            routine.type_ != bigquery.RoutineType.SCALAR_FUNCTION
-            or not cast(str, routine.routine_id).startswith(match_prefix)
-            or not routine.remote_function_options
-            or not routine.remote_function_options.endpoint
-        ):
-            continue
-
-        # Let's forgive the edge case possibility that the BQ remote function
-        # may have been deleted at the same time directly by the user
-        bqclient.delete_routine(routine, not_found_ok=True)
-        endpoints_to_be_deleted.add(routine.remote_function_options.endpoint)
-
-    # Now clean up the cloud functions
-    bq_location = bqclient.get_dataset(dataset).location
-    gcf_location = gcf_location_from_bq_location(bq_location)
-    parent_path = gcfclient.common_location_path(
-        project=dataset.project, location=gcf_location
-    )
-    for gcf in gcfclient.list_functions(parent=parent_path):
-        # skip past the cloud functions not attached to any BQ remote function
-        # belonging to the given session id
-        if gcf.service_config.uri not in endpoints_to_be_deleted:
-            continue
-
-        # Let's forgive the edge case possibility that the cloud function
-        # may have been deleted at the same time directly by the user
-        try:
-            gcfclient.delete_function(name=gcf.name)
-        except google.api_core.exceptions.NotFound:
-            pass
-
-
 def routine_ref_to_string_for_query(routine_ref: bigquery.RoutineReference) -> str:
     # Deferred import to avoid circular dependency
     from bigframes.core.compile.sqlglot import sql as sg_sql
@@ -244,7 +170,7 @@ def get_hash(def_, package_requirements=None):
         co_filename="bigframes_place_holder_filename"
     )
 
-    def_repr = cloudpickle.dumps(def_copy, protocol=_pickle_protocol_version)
+    def_repr = cloudpickle.dumps(def_copy, protocol=constants.PICKLE_PROTOCOL_VERSION)
     if package_requirements:
         for p in sorted(package_requirements):
             def_repr += p.encode()

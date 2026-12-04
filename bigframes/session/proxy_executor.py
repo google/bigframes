@@ -22,7 +22,7 @@ import google.cloud.bigquery as bigquery
 import google.cloud.exceptions
 
 import bigframes.core
-import bigframes.functions._function_session as bff_session
+import bigframes.functions.function_session as bff_session
 from bigframes import exceptions as bfe
 from bigframes.session import (
     bq_caching_executor,

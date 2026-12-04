@@ -30,15 +30,27 @@ from google.cloud import bigquery
 import bigframes.dtypes
 import bigframes.exceptions as bfe
 import bigframes.formatting_helpers as bf_formatting
-from bigframes.functions import function_typing
-
-# Protocol version 4 is available in python version 3.4 and above
-# https://docs.python.org/3/library/pickle.html#data-stream-format
-_pickle_protocol_version = 4
+from bigframes.functions import constants, function_typing
 
 # 128-bit (32 hex chars) SHA-256 prefix: cryptographically collision-resistant
 # while keeping generated Cloud Function names within GCP's 63-character limit.
 _STABLE_HASH_DIGEST_SIZE = 16
+
+
+def _format_function_artifact_name(
+    stable_hash: bytes,
+    *,
+    separator: str,
+    session_id: str | None = None,
+    unique_suffix: str | None = None,
+) -> str:
+    parts = [constants.BIGFRAMES_FUNCTION_PREFIX]
+    if session_id:
+        parts.append(session_id)
+    parts.append(stable_hash.hex())
+    if unique_suffix:
+        parts.append(unique_suffix)
+    return separator.join(parts)
 
 
 def _update_hash_bytes(hash_val: "hashlib._Hash", data: bytes) -> None:
@@ -262,10 +274,10 @@ class UdfSignature:
 
     @property
     def protocol_metadata(self) -> str | None:
-        import bigframes.functions._utils
+        import bigframes.functions.utils
 
         if isinstance(self.output, VirtualListTypeV1):
-            return bigframes.functions._utils.get_bigframes_metadata(
+            return bigframes.functions.utils.get_bigframes_metadata(
                 python_output_type=self.output.py_type
             )
         return None
@@ -292,7 +304,7 @@ class UdfSignature:
     def from_routine(
         cls, routine: bigquery.Routine, is_row_processor: bool = False
     ) -> UdfSignature:
-        import bigframes.functions._utils
+        import bigframes.functions.utils
 
         ## Handle return type
         if routine.return_type is None:
@@ -307,7 +319,7 @@ class UdfSignature:
         )
         if (
             python_output_type
-            := bigframes.functions._utils.get_python_output_type_from_bigframes_metadata(
+            := bigframes.functions.utils.get_python_output_type_from_bigframes_metadata(
                 routine.description
             )
         ):
@@ -486,7 +498,7 @@ class CodeDef:
     @classmethod
     def from_func(cls, func, package_requirements: Sequence[str] | None = None):
         bytes_io = io.BytesIO()
-        cloudpickle.dump(func, bytes_io, protocol=_pickle_protocol_version)
+        cloudpickle.dump(func, bytes_io, protocol=constants.PICKLE_PROTOCOL_VERSION)
         source = None
         entry_point = None
         try:
@@ -521,7 +533,7 @@ class CodeDef:
         )
 
         normalized_pickled_code = cloudpickle.dumps(
-            def_copy, protocol=_pickle_protocol_version
+            def_copy, protocol=constants.PICKLE_PROTOCOL_VERSION
         )
 
         hash_val = hashlib.sha256()
@@ -566,6 +578,14 @@ class ManagedFunctionConfig:
         _update_hash_field(hash_val, self.capture_references)
         return hash_val.digest()[:_STABLE_HASH_DIGEST_SIZE]
 
+    def get_name(self, session_id: str | None = None) -> str:
+        """Get a BigQuery managed function name for this config."""
+        return _format_function_artifact_name(
+            self.stable_hash(),
+            separator=constants.BQ_FUNCTION_NAME_SEPARATOR,
+            session_id=session_id,
+        )
+
 
 @dataclasses.dataclass(frozen=True)
 class CloudRunFunctionConfig:
@@ -606,6 +626,19 @@ class CloudRunFunctionConfig:
         _update_hash_field(hash_val, self.cloud_run_service_account)
         return hash_val.digest()[:_STABLE_HASH_DIGEST_SIZE]
 
+    def get_name(
+        self,
+        session_id: str | None = None,
+        unique_suffix: str | None = None,
+    ) -> str:
+        """Get a Cloud Function name for this config, optionally with a unique suffix."""
+        return _format_function_artifact_name(
+            self.stable_hash(),
+            separator=constants.GCF_FUNCTION_NAME_SEPARATOR,
+            session_id=session_id,
+            unique_suffix=unique_suffix,
+        )
+
 
 @dataclasses.dataclass(frozen=True)
 class RemoteFunctionConfig:
@@ -637,3 +670,16 @@ class RemoteFunctionConfig:
         _update_hash_field(hash_val, self.max_batching_rows)
         _update_hash_field(hash_val, self.bq_metadata)
         return hash_val.digest()[:_STABLE_HASH_DIGEST_SIZE]
+
+    def get_name(
+        self,
+        session_id: str,
+        unique_suffix: str | None = None,
+    ) -> str:
+        """Get a BigQuery remote function name for this config."""
+        return _format_function_artifact_name(
+            self.stable_hash(),
+            separator=constants.BQ_FUNCTION_NAME_SEPARATOR,
+            session_id=session_id,
+            unique_suffix=unique_suffix,
+        )

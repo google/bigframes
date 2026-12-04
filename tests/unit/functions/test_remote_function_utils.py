@@ -20,7 +20,7 @@ import bigframes_vendored.constants as constants
 import pytest
 from google.cloud import bigquery
 
-from bigframes.functions import _utils, function_typing
+from bigframes.functions import function_typing, utils
 
 
 @pytest.mark.parametrize(
@@ -33,15 +33,15 @@ from bigframes.functions import _utils, function_typing
 )
 def test_gcf_location_from_bq_location(input_location, expected_cf_region):
     """Tests getting cloud function locations for various BigQuery locations."""
-    gcf_location = _utils.gcf_location_from_bq_location(input_location)
+    gcf_location = utils.gcf_location_from_bq_location(input_location)
 
     assert gcf_location == expected_cf_region
 
 
-@patch("bigframes.functions._utils.numpy.__version__", "1.24.4")
-@patch("bigframes.functions._utils.pyarrow.__version__", "14.0.1")
-@patch("bigframes.functions._utils.pandas.__version__", "2.0.3")
-@patch("bigframes.functions._utils.cloudpickle.__version__", "2.2.1")
+@patch("bigframes.functions.utils.numpy.__version__", "1.24.4")
+@patch("bigframes.functions.utils.pyarrow.__version__", "14.0.1")
+@patch("bigframes.functions.utils.pandas.__version__", "2.0.3")
+@patch("bigframes.functions.utils.cloudpickle.__version__", "2.2.1")
 def test_get_updated_package_requirements_is_row_processor_with_versions():
     """Tests with is_row_processor=True and specific versions."""
     expected = [
@@ -50,20 +50,20 @@ def test_get_updated_package_requirements_is_row_processor_with_versions():
         "pandas==2.0.3",
         "pyarrow==14.0.1",
     ]
-    result = _utils.get_updated_package_requirements(is_row_processor=True)
+    result = utils.get_updated_package_requirements(is_row_processor=True)
 
     assert result == expected
 
 
-@patch("bigframes.functions._utils.warnings.warn")
-@patch("bigframes.functions._utils.cloudpickle.__version__", "2.2.1")
+@patch("bigframes.functions.utils.warnings.warn")
+@patch("bigframes.functions.utils.cloudpickle.__version__", "2.2.1")
 def test_get_updated_package_requirements_ignore_version(mock_warn):
     """
     Tests with is_row_processor=True and ignore_package_version=True.
     Should add packages without versions and raise a warning.
     """
     expected = ["cloudpickle==2.2.1", "numpy", "pandas", "pyarrow"]
-    result = _utils.get_updated_package_requirements(
+    result = utils.get_updated_package_requirements(
         is_row_processor=True, ignore_package_version=True
     )
 
@@ -72,32 +72,32 @@ def test_get_updated_package_requirements_ignore_version(mock_warn):
     mock_warn.assert_called_once()
 
 
-@patch("bigframes.functions._utils.numpy.__version__", "1.24.4")
-@patch("bigframes.functions._utils.pyarrow.__version__", "14.0.1")
-@patch("bigframes.functions._utils.pandas.__version__", "2.0.3")
+@patch("bigframes.functions.utils.numpy.__version__", "1.24.4")
+@patch("bigframes.functions.utils.pyarrow.__version__", "14.0.1")
+@patch("bigframes.functions.utils.pandas.__version__", "2.0.3")
 def test_get_updated_package_requirements_capture_references_false():
     """
     Tests with capture_references=False.
     Should not add cloudpickle but should add others if requested.
     """
     # Case 1: Only capture_references=False.
-    result_1 = _utils.get_updated_package_requirements(capture_references=False)
+    result_1 = utils.get_updated_package_requirements(capture_references=False)
 
     assert len(result_1) == 0
 
     # Case 2: capture_references=False but is_row_processor=True.
     expected_2 = ["numpy==1.24.4", "pandas==2.0.3", "pyarrow==14.0.1"]
-    result_2 = _utils.get_updated_package_requirements(
+    result_2 = utils.get_updated_package_requirements(
         is_row_processor=True, capture_references=False
     )
 
     assert result_2 == expected_2
 
 
-@patch("bigframes.functions._utils.numpy.__version__", "1.24.4")
-@patch("bigframes.functions._utils.pyarrow.__version__", "14.0.1")
-@patch("bigframes.functions._utils.pandas.__version__", "2.0.3")
-@patch("bigframes.functions._utils.cloudpickle.__version__", "2.2.1")
+@patch("bigframes.functions.utils.numpy.__version__", "1.24.4")
+@patch("bigframes.functions.utils.pyarrow.__version__", "14.0.1")
+@patch("bigframes.functions.utils.pandas.__version__", "2.0.3")
+@patch("bigframes.functions.utils.cloudpickle.__version__", "2.2.1")
 def test_get_updated_package_requirements_non_overlapping_packages():
     """Tests providing an initial list of packages that do not overlap."""
     initial_packages = ["scikit-learn==1.3.0", "xgboost"]
@@ -109,17 +109,17 @@ def test_get_updated_package_requirements_non_overlapping_packages():
         "scikit-learn==1.3.0",
         "xgboost",
     ]
-    result = _utils.get_updated_package_requirements(
+    result = utils.get_updated_package_requirements(
         package_requirements=initial_packages, is_row_processor=True
     )
 
     assert result == expected
 
 
-@patch("bigframes.functions._utils.numpy.__version__", "1.24.4")
-@patch("bigframes.functions._utils.pyarrow.__version__", "14.0.1")
-@patch("bigframes.functions._utils.pandas.__version__", "2.0.3")
-@patch("bigframes.functions._utils.cloudpickle.__version__", "2.2.1")
+@patch("bigframes.functions.utils.numpy.__version__", "1.24.4")
+@patch("bigframes.functions.utils.pyarrow.__version__", "14.0.1")
+@patch("bigframes.functions.utils.pandas.__version__", "2.0.3")
+@patch("bigframes.functions.utils.cloudpickle.__version__", "2.2.1")
 def test_get_updated_package_requirements_overlapping_packages():
     """Tests that packages are not added if they already exist."""
     # The function should respect the pre-existing pandas version.
@@ -130,19 +130,19 @@ def test_get_updated_package_requirements_overlapping_packages():
         "pandas==1.5.3",
         "pyarrow==14.0.1",
     ]
-    result = _utils.get_updated_package_requirements(
+    result = utils.get_updated_package_requirements(
         package_requirements=initial_packages, is_row_processor=True
     )
 
     assert result == expected
 
 
-@patch("bigframes.functions._utils.cloudpickle.__version__", "2.2.1")
+@patch("bigframes.functions.utils.cloudpickle.__version__", "2.2.1")
 def test_get_updated_package_requirements_with_existing_cloudpickle():
     """Tests that cloudpickle is not added if it already exists."""
     initial_packages = ["cloudpickle==2.0.0"]
     expected = ["cloudpickle==2.0.0"]
-    result = _utils.get_updated_package_requirements(
+    result = utils.get_updated_package_requirements(
         package_requirements=initial_packages
     )
 
@@ -165,7 +165,7 @@ _standard_version = f"python-{_major}.{_minor}"
 )
 def test_get_python_version(is_compat, expected_version):
     """Tests the python version for both standard and compat modes."""
-    result = _utils.get_python_version(is_compat=is_compat)
+    result = utils.get_python_version(is_compat=is_compat)
     assert result == expected_version
 
 
@@ -174,15 +174,15 @@ def test_package_existed_helper():
     reqs = ["pandas==1.0", "numpy", "scikit-learn>=1.2.0"]
 
     # Exact match
-    assert _utils._package_existed(reqs, "pandas==1.0")
+    assert utils._package_existed(reqs, "pandas==1.0")
     # Different version
-    assert _utils._package_existed(reqs, "pandas==2.0")
+    assert utils._package_existed(reqs, "pandas==2.0")
     # No version specified
-    assert _utils._package_existed(reqs, "numpy")
+    assert utils._package_existed(reqs, "numpy")
     # Not in list
-    assert not _utils._package_existed(reqs, "xgboost")
+    assert not utils._package_existed(reqs, "xgboost")
     # Empty list
-    assert not _utils._package_existed([], "pandas")
+    assert not utils._package_existed([], "pandas")
 
 
 # Helper functions for signature inspection tests
@@ -209,13 +209,13 @@ def _func_two_args_unannotated(x, y):
 def test_has_conflict_input_type_too_few_inputs():
     """Tests conflict when there are fewer input types than parameters."""
     signature = inspect.signature(_func_one_arg_annotated)
-    assert _utils.has_conflict_input_type(signature, input_types=[])
+    assert utils.has_conflict_input_type(signature, input_types=[])
 
 
 def test_has_conflict_input_type_too_many_inputs():
     """Tests conflict when there are more input types than parameters."""
     signature = inspect.signature(_func_one_arg_annotated)
-    assert _utils.has_conflict_input_type(signature, input_types=[int, str])
+    assert utils.has_conflict_input_type(signature, input_types=[int, str])
 
 
 def test_has_conflict_input_type_type_mismatch():
@@ -223,35 +223,35 @@ def test_has_conflict_input_type_type_mismatch():
     signature = inspect.signature(_func_two_args_annotated)
 
     # The second type (bool) conflicts with the annotation (str).
-    assert _utils.has_conflict_input_type(signature, input_types=[int, bool])
+    assert utils.has_conflict_input_type(signature, input_types=[int, bool])
 
 
 def test_has_conflict_input_type_no_conflict_annotated():
     """Tests that a matching, annotated signature is compatible."""
     signature = inspect.signature(_func_two_args_annotated)
-    assert not _utils.has_conflict_input_type(signature, input_types=[int, str])
+    assert not utils.has_conflict_input_type(signature, input_types=[int, str])
 
 
 def test_has_conflict_input_type_no_conflict_unannotated():
     """Tests that a signature with no annotations is always compatible."""
     signature = inspect.signature(_func_two_args_unannotated)
-    assert not _utils.has_conflict_input_type(signature, input_types=[int, float])
+    assert not utils.has_conflict_input_type(signature, input_types=[int, float])
 
 
 def test_has_conflict_output_type_no_conflict():
     """Tests has_conflict_output_type with type annotation."""
     signature = inspect.signature(_func_one_arg_annotated)
 
-    assert _utils.has_conflict_output_type(signature, output_type=float)
-    assert not _utils.has_conflict_output_type(signature, output_type=int)
+    assert utils.has_conflict_output_type(signature, output_type=float)
+    assert not utils.has_conflict_output_type(signature, output_type=int)
 
 
 def test_has_conflict_output_type_no_annotation():
     """Tests has_conflict_output_type without type annotation."""
     signature = inspect.signature(_func_one_arg_unannotated)
 
-    assert not _utils.has_conflict_output_type(signature, output_type=int)
-    assert not _utils.has_conflict_output_type(signature, output_type=float)
+    assert not utils.has_conflict_output_type(signature, output_type=int)
+    assert not utils.has_conflict_output_type(signature, output_type=float)
 
 
 @pytest.mark.parametrize(
@@ -290,7 +290,7 @@ def test_has_conflict_output_type_no_annotation():
     ),
 )
 def test_get_bigframes_metadata(metadata_options, metadata_string):
-    assert _utils.get_bigframes_metadata(**metadata_options) == metadata_string
+    assert utils.get_bigframes_metadata(**metadata_options) == metadata_string
 
 
 @pytest.mark.parametrize(
@@ -307,7 +307,7 @@ def test_get_bigframes_metadata(metadata_options, metadata_string):
 )
 def test_get_bigframes_metadata_array_type_not_serializable(output_type):
     with pytest.raises(ValueError) as context:
-        _utils.get_bigframes_metadata(python_output_type=output_type)
+        utils.get_bigframes_metadata(python_output_type=output_type)
 
     assert str(context.value) == (
         f"python_output_type {output_type} is not serializable. {constants.FEEDBACK_LINK}"
@@ -363,15 +363,15 @@ def test_get_python_output_type_from_bigframes_metadata(
     metadata_string, python_output_type
 ):
     assert (
-        _utils.get_python_output_type_from_bigframes_metadata(metadata_string)
+        utils.get_python_output_type_from_bigframes_metadata(metadata_string)
         == python_output_type
     )
 
 
 def test_metadata_roundtrip_supported_array_types():
     for array_of in function_typing.RF_SUPPORTED_ARRAY_OUTPUT_PYTHON_TYPES:
-        ser = _utils.get_bigframes_metadata(python_output_type=list[array_of])  # type: ignore
-        deser = _utils.get_python_output_type_from_bigframes_metadata(ser)
+        ser = utils.get_bigframes_metadata(python_output_type=list[array_of])  # type: ignore
+        deser = utils.get_python_output_type_from_bigframes_metadata(ser)
 
         assert deser == list[array_of]  # type: ignore
 
@@ -386,7 +386,7 @@ def test_metadata_roundtrip_supported_array_types():
     ],
 )
 def test_validate_package_requirements_accepts_valid_pep508(valid_reqs):
-    assert _utils._validate_package_requirements(valid_reqs) is None
+    assert utils._validate_package_requirements(valid_reqs) is None
 
 
 @pytest.mark.parametrize(
@@ -454,18 +454,18 @@ def test_validate_package_requirements_accepts_valid_pep508(valid_reqs):
 )
 def test_validate_package_requirements_rejects_unsafe_entries(bad_req, match):
     with pytest.raises(ValueError, match=match):
-        _utils._validate_package_requirements([bad_req])
+        utils._validate_package_requirements([bad_req])
 
 
 @pytest.mark.parametrize("bare_input", ["pandas", b"pandas"])
 def test_validate_package_requirements_rejects_bare_string_or_bytes(bare_input):
     with pytest.raises(TypeError, match="sequence of strings"):
-        _utils._validate_package_requirements(bare_input)  # type: ignore[arg-type]
+        utils._validate_package_requirements(bare_input)  # type: ignore[arg-type]
 
 
 def test_get_updated_package_requirements_validates_when_capture_references_false():
     with pytest.raises(ValueError, match="pip options/flags"):
-        _utils.get_updated_package_requirements(
+        utils.get_updated_package_requirements(
             package_requirements=["--extra-index-url https://example.com"],
             is_row_processor=False,
             capture_references=False,
@@ -476,6 +476,6 @@ def test_routine_ref_to_string_for_query_escapes_each_segment():
     routine_ref = bigquery.DatasetReference("my-proj", "my`ds").routine("my_fn")
 
     assert (
-        _utils.routine_ref_to_string_for_query(routine_ref)
+        utils.routine_ref_to_string_for_query(routine_ref)
         == r"`my-proj`.`my\`ds`.`my_fn`"
     )

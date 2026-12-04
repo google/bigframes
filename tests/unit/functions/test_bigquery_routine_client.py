@@ -1,0 +1,181 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+import unittest.mock as mock
+
+import bigframes_vendored.sqlglot as sg
+import pytest
+from google.cloud import bigquery
+
+from bigframes.functions import (
+    bigquery_routine_client,
+    function_template,
+    udf_def,
+    utils,
+)
+
+
+@pytest.fixture
+def mock_bq_client() -> mock.MagicMock:
+    return mock.create_autospec(bigquery.Client, instance=True)
+
+
+@pytest.fixture
+def mock_bq_connection_manager() -> mock.MagicMock:
+    return mock.MagicMock()
+
+
+@pytest.fixture
+def client(
+    mock_bq_client: mock.MagicMock, mock_bq_connection_manager: mock.MagicMock
+) -> bigquery_routine_client.BigQueryRoutineClient:
+    return bigquery_routine_client.BigQueryRoutineClient(
+        bq_location="us",
+        bq_client=mock_bq_client,
+        bq_connection_manager=mock_bq_connection_manager,
+        publisher=mock.MagicMock(),
+    )
+
+
+def test_provision_bq_managed_function_validates_routine_name(client):
+    def add_one(x: int) -> int:
+        return x + 1
+
+    sig = utils.get_func_signature(add_one)
+    config = udf_def.ManagedFunctionConfig(
+        code=udf_def.CodeDef.from_func(add_one),
+        signature=sig,
+        max_batching_rows=None,
+        container_cpu=None,
+        container_memory=None,
+        bq_connection_id=None,
+        capture_references=False,
+    )
+    bad_ref = bigquery.DatasetReference("test-project", "test_ds").routine(
+        "bad`name; DROP TABLE x; --"
+    )
+
+    with pytest.raises(ValueError, match="Routine ID can contain only"):
+        client.provision_bq_managed_function(bad_ref, config)
+
+
+def test_provision_bq_managed_function_escapes_identifiers_options_and_code(client):
+    captured_ddls = []
+    client._create_bq_function = captured_ddls.append  # type: ignore[method-assign]
+    client._ensure_dataset_exists = lambda _ref: None  # type: ignore[method-assign]
+
+    def fn_with_triple_quotes(x: str) -> str:
+        '''Triple single-quote docstring with \' and \\ and __UDF_PLACE_HOLDER__.'''  # fmt: skip
+        return x + "'''" + """double triple""" + r"\n"
+
+    sig = utils.get_func_signature(fn_with_triple_quotes)
+    config = udf_def.ManagedFunctionConfig(
+        code=udf_def.CodeDef.from_func(
+            fn_with_triple_quotes, package_requirements=["tabulate>=0.9"]
+        ),
+        signature=sig,
+        max_batching_rows=100,
+        container_cpu=0.5,
+        container_memory="512Mi'); DROP TABLE t; --\\",
+        bq_connection_id="conn`bad\\id",
+        capture_references=False,
+    )
+    routine_ref = bigquery.DatasetReference("my-project", "ds`name").routine("valid_fn")
+    expected_code = function_template.generate_managed_function_code(
+        config.code, config.signature, config.capture_references
+    )
+
+    client.provision_bq_managed_function(routine_ref, config)
+
+    assert len(captured_ddls) == 1
+    ddl = captured_ddls[0]
+    assert (
+        r"CREATE OR REPLACE FUNCTION `my-project`.`ds\`name`.`valid_fn`(`x` STRING)"
+        in ddl
+    )
+    assert r"WITH CONNECTION `my-project`.`us`.`conn\`bad\\id`" in ddl
+    assert r"container_memory='512Mi\'); DROP TABLE t; --\\'" in ddl
+    assert "packages=['tabulate>=0.9']" in ddl
+    assert "AS r'''" not in ddl
+    assert r"\'\'\'" in ddl
+    assert "__UDF_PLACE_HOLDER__" in ddl
+    assert '# Packages: ["tabulate>=0.9"]' in ddl
+    as_literal = ddl.split("\nAS ", maxsplit=1)[1]
+    parsed_literal = sg.parse_one(as_literal, dialect="bigquery")
+    assert parsed_literal.this == expected_code
+
+
+def test_create_bq_remote_function_escapes_identifiers_and_options(client):
+    captured_ddls = []
+    client._create_bq_function = captured_ddls.append  # type: ignore[method-assign]
+    client._ensure_dataset_exists = lambda _ref: None  # type: ignore[method-assign]
+
+    def add_one(x: int) -> int:
+        return x + 1
+
+    sig = utils.get_func_signature(add_one).to_remote_function_compatible()
+    rf_config = udf_def.RemoteFunctionConfig(
+        endpoint="https://example.a.run.app/path?q='quoted'",
+        signature=sig,
+        connection_id="conn`id",
+        max_batching_rows=500,
+        bq_metadata='{"value": {"k": "v\'1"}}',
+    )
+    routine_ref = bigquery.DatasetReference("my-project", "my`ds").routine("remote_fn")
+
+    client.create_bq_remote_function(
+        routine_ref,
+        rf_config,
+        maybe_reuse=False,
+        try_create_connection=False,
+    )
+
+    assert len(captured_ddls) == 1
+    ddl = captured_ddls[0]
+    assert r"CREATE OR REPLACE FUNCTION `my-project`.`my\`ds`.`remote_fn`(" in ddl
+    assert r"REMOTE WITH CONNECTION `my-project`.`us`.`conn\`id`" in ddl
+    assert r"endpoint='https://example.a.run.app/path?q=\'quoted\''" in ddl
+    assert r"""description='{"value": {"k": "v\'1"}}'""" in ddl
+
+
+@pytest.mark.parametrize("bad_name", ["", "my_fn\n", "1starts_with_digit", "bad`name"])
+def test_validate_routine_name_rejects_invalid_names(bad_name):
+    with pytest.raises(ValueError, match="Routine ID can contain only"):
+        bigquery_routine_client._validate_routine_name(bad_name)
+
+
+def test_create_bq_remote_function_validates_routine_name_before_creating_connection(
+    client, mock_bq_connection_manager
+):
+    def add_one(x: int) -> int:
+        return x + 1
+
+    sig = utils.get_func_signature(add_one).to_remote_function_compatible()
+    rf_config = udf_def.RemoteFunctionConfig(
+        endpoint="https://example.a.run.app",
+        signature=sig,
+        connection_id="conn_id",
+        max_batching_rows=500,
+    )
+    bad_ref = bigquery.DatasetReference("my-project", "my_ds").routine("bad_fn\n")
+
+    with pytest.raises(ValueError, match="Routine ID can contain only"):
+        client.create_bq_remote_function(
+            bad_ref,
+            rf_config,
+            maybe_reuse=False,
+            try_create_connection=True,
+        )
+
+    mock_bq_connection_manager.create_bq_connection.assert_not_called()

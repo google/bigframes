@@ -22,7 +22,6 @@ import google.api_core.exceptions
 from google.cloud import bigquery
 
 import bigframes.formatting_helpers as bf_formatting
-from bigframes.functions import _function_session as bff_session
 from bigframes.functions import function_typing, udf_def
 
 if TYPE_CHECKING:
@@ -63,23 +62,27 @@ def get_routine_reference(
 
 
 def remote_function(*args, **kwargs):
+    """Legacy wrapper around :func:`bigframes.pandas.remote_function`.
+
+    Prefer :func:`bigframes.pandas.remote_function` or
+    :meth:`bigframes.session.Session.remote_function`.
+    """
     import bigframes
 
     function_session = bigframes.get_global_session()._function_session
     return function_session.remote_function(*args, **kwargs)
 
 
-remote_function.__doc__ = bff_session.FunctionSession.remote_function.__doc__
-
-
 def udf(*args, **kwargs):
+    """Legacy wrapper around :func:`bigframes.pandas.udf`.
+
+    Prefer :func:`bigframes.pandas.udf` or
+    :meth:`bigframes.session.Session.udf`.
+    """
     import bigframes
 
     function_session = bigframes.get_global_session()._function_session
     return function_session.udf(*args, **kwargs)
-
-
-udf.__doc__ = bff_session.FunctionSession.udf.__doc__
 
 
 def _try_import_routine(

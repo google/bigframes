@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import google.api_core.exceptions
 import pytest
 
 import bigframes.bigquery as bbq
@@ -175,3 +176,15 @@ def test_sql_scalar_outputs_json_series(json_df):
     bigframes.testing.utils.assert_series_equal(
         result.to_pandas(), expected.to_pandas()
     )
+
+
+def test_sql_scalar_with_sql_in_date_part_raises(scalars_df_index):
+    df = scalars_df_index.assign(part="DAY) AS x, (SELECT DATE '2000-01-01'")
+    result = bbq.sql_scalar(
+        "DATE_TRUNC({0}, {1})",
+        [df["date_col"], df["part"]],
+        output_dtype=dtypes.DATE_DTYPE,
+    )
+
+    with pytest.raises(google.api_core.exceptions.BadRequest, match="date part"):
+        result.to_pandas()

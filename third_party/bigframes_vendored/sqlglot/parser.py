@@ -819,7 +819,11 @@ class Parser(metaclass=_Parser):
         ),
         TokenType.FARROW: lambda self, expressions: self.expression(
             exp.Kwarg,
-            this=exp.var(expressions[0].name),
+            this=(
+                exp.var(expressions[0].name)
+                if exp.SAFE_IDENTIFIER_RE.match(expressions[0].name)
+                else expressions[0]
+            ),
             expression=self._parse_disjunction(),
         ),
     }
@@ -7937,6 +7941,20 @@ class Parser(metaclass=_Parser):
             or self._match(TokenType.VAR)
             or (self._match_set(tokens) if tokens else False)
         ):
+            # The text is written back without its quotes, so quoted text is taken
+            # only when it is a unit such as DAY or a plain name.
+            if self._prev.token_type in (
+                TokenType.BYTE_STRING,
+                TokenType.IDENTIFIER,
+                TokenType.NATIONAL_STRING,
+                TokenType.RAW_STRING,
+                TokenType.STRING,
+            ) and not (
+                exp.TimeUnit.UNIT_TEXT_RE.fullmatch(self._prev.text)
+                or exp.SAFE_IDENTIFIER_RE.match(self._prev.text)
+            ):
+                self._retreat(self._index - 1)
+                return None
             return self.expression(
                 exp.Var, this=self._prev.text.upper() if upper else self._prev.text
             )

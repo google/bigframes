@@ -14,6 +14,7 @@
 
 import datetime as dt
 
+import bigframes_vendored.sqlglot as sg
 import pandas as pd
 import pyarrow as pa
 import pytest
@@ -223,6 +224,7 @@ def test_literal_with_date_part_dtype_rejects_other_sql(value):
     ("date_part", "expected"),
     (
         pytest.param("week(monday)", "WEEK(MONDAY)", id="week_and_weekday"),
+        pytest.param("WEEK ( MONDAY )", "WEEK ( MONDAY )", id="spaces"),
         pytest.param("`day`", "`DAY`", id="backticks"),
     ),
 )
@@ -329,3 +331,147 @@ def test_extract_op_with_sql_in_part_raises():
         bigframes.core.compile.sqlglot.testing.to_sql_snippet(
             bigframes.core.col.Expression(op_expr)
         )
+
+
+@pytest.mark.parametrize(
+    ("template", "part", "output_dtype", "expected"),
+    (
+        pytest.param(
+            "DATE_TRUNC({0}, {1})",
+            "day",
+            bigframes.dtypes.DATE_DTYPE,
+            "DATE_TRUNC(`date_col`, DAY)",
+            id="date_trunc",
+        ),
+        pytest.param(
+            "LAST_DAY({0}, {1})",
+            " day ",
+            bigframes.dtypes.DATE_DTYPE,
+            "LAST_DAY(`date_col`,  DAY )",
+            id="spaces",
+        ),
+        pytest.param(
+            "DATE_DIFF({0}, {0}, {1})",
+            "day",
+            bigframes.dtypes.INT_DTYPE,
+            "DATE_DIFF(`date_col`, `date_col`, DAY)",
+            id="date_diff",
+        ),
+        pytest.param(
+            "DATE_TRUNC({0}, WEEK({1}))",
+            "monday",
+            bigframes.dtypes.DATE_DTYPE,
+            "DATE_TRUNC(`date_col`, WEEK(monday))",
+            id="week",
+        ),
+        pytest.param(
+            "DATE_ADD({0}, INTERVAL 1 {1})",
+            "day",
+            bigframes.dtypes.DATE_DTYPE,
+            "DATE_ADD(`date_col`, INTERVAL '1' DAY)",
+            id="interval",
+        ),
+        pytest.param(
+            "{0} + SAFE.MAKE_INTERVAL({1} => 1)",
+            "day",
+            bigframes.dtypes.DATETIME_DTYPE,
+            "`date_col` + SAFE.MAKE_INTERVAL(day => 1)",
+            id="named_argument",
+        ),
+    ),
+)
+def test_sql_scalar_with_date_part(
+    scalar_types_df, template, part, output_dtype, expected
+):
+    df = scalar_types_df.assign(part=part)
+    result = bbq.sql_scalar(
+        template, [df["date_col"], df["part"]], output_dtype=output_dtype
+    )
+
+    assert expected in _compile(result, "sqlglot")
+
+
+@pytest.mark.parametrize(
+    ("template", "output_dtype", "compiler_name"),
+    (
+        pytest.param(
+            "DATE_TRUNC({0}, {1})",
+            bigframes.dtypes.DATE_DTYPE,
+            "sqlglot",
+            id="date_trunc-sqlglot",
+        ),
+        pytest.param(
+            "DATE_TRUNC({0}, {1})",
+            bigframes.dtypes.DATE_DTYPE,
+            "ibis",
+            id="date_trunc-ibis",
+        ),
+        pytest.param(
+            "LAST_DAY({0}, {1})", bigframes.dtypes.DATE_DTYPE, "sqlglot", id="last_day"
+        ),
+        pytest.param(
+            "DATE_DIFF({0}, {0}, {1})",
+            bigframes.dtypes.INT_DTYPE,
+            "sqlglot",
+            id="date_diff",
+        ),
+        pytest.param(
+            "DATE_TRUNC({0}, WEEK({1}))",
+            bigframes.dtypes.DATE_DTYPE,
+            "sqlglot",
+            id="week",
+        ),
+    ),
+)
+def test_sql_scalar_with_sql_in_date_part_keeps_it_quoted(
+    scalar_types_df, template, output_dtype, compiler_name
+):
+    df = scalar_types_df.assign(part=SQL_IN_DATE_PART)
+    result = bbq.sql_scalar(
+        template, [df["date_col"], df["part"]], output_dtype=output_dtype
+    )
+
+    sql_text = _compile(result, compiler_name).upper()
+    quoted = f"'{SQL_IN_DATE_PART}'".upper()
+    assert quoted in sql_text
+    assert SQL_IN_DATE_PART.upper() not in sql_text.replace(quoted, "")
+
+
+def test_sql_scalar_with_sql_in_computed_date_part_keeps_it_quoted(scalar_types_df):
+    df = scalar_types_df.assign(part=SQL_IN_DATE_PART)
+    result = bbq.sql_scalar(
+        "DATE_DIFF({0}, {0}, {1})",
+        [df["date_col"], df["part"].str.upper()],
+        output_dtype=bigframes.dtypes.INT_DTYPE,
+    )
+
+    sql_text = _compile(result, "sqlglot").upper()
+    quoted = f"UPPER('{SQL_IN_DATE_PART}')".upper()
+    assert quoted in sql_text
+    assert SQL_IN_DATE_PART.upper() not in sql_text.replace(quoted, "")
+
+
+def test_sql_scalar_with_sql_in_argument_name_keeps_it_quoted(scalar_types_df):
+    df = scalar_types_df.assign(part=SQL_IN_DATE_PART)
+    result = bbq.sql_scalar(
+        "{0} + SAFE.MAKE_INTERVAL({1} => 1)",
+        [df["date_col"], df["part"]],
+        output_dtype=bigframes.dtypes.DATETIME_DTYPE,
+    )
+
+    assert (
+        r"SAFE.MAKE_INTERVAL(`DAY), (SELECT secret FROM \`p.d.t\` LIMIT 1) --` => 1)"
+        in _compile(result, "sqlglot")
+    )
+
+
+def test_sql_scalar_with_sql_in_interval_unit_raises(scalar_types_df):
+    df = scalar_types_df.assign(part=SQL_IN_DATE_PART)
+    result = bbq.sql_scalar(
+        "DATE_ADD({0}, INTERVAL 1 {1})",
+        [df["date_col"], df["part"]],
+        output_dtype=bigframes.dtypes.DATE_DTYPE,
+    )
+
+    with pytest.raises(sg.ParseError):
+        _compile(result, "sqlglot")

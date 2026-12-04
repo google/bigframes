@@ -1911,6 +1911,9 @@ def unit_to_var(
     if isinstance(unit, (exp.Var, exp.Placeholder, exp.WeekStart, exp.Column)):
         return unit
 
+    if unit and not exp.TimeUnit.UNIT_TEXT_RE.fullmatch(unit.name):
+        return unit
+
     value = unit.name if unit else default
     return exp.Var(this=value) if value else None
 

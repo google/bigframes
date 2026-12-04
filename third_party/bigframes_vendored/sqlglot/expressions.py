@@ -5552,10 +5552,20 @@ class TimeUnit(Expression):
 
     VAR_LIKE = (Column, Literal, Var)
 
+    # Same date parts as _DATE_PART_RE (bigframes/core/compile/sqlglot/sql/base.py).
+    # Other text keeps its quotes, so it can't add SQL.
+    UNIT_TEXT_RE = re.compile(
+        r"\s*(?:WEEK|`WEEK`)\s*\(\s*(?:[A-Z]+|`[A-Z]+`)\s*\)\s*"  # WEEK(MONDAY)
+        r"|\s*(?:[A-Z]+|`[A-Z]+`)\s*",  # DAY or `day`
+        flags=re.ASCII | re.IGNORECASE,
+    )
+
     def __init__(self, **args):
         unit = args.get("unit")
-        if type(unit) in self.VAR_LIKE and not (
-            isinstance(unit, Column) and len(unit.parts) != 1
+        if (
+            type(unit) in self.VAR_LIKE
+            and not (isinstance(unit, Column) and len(unit.parts) != 1)
+            and self.UNIT_TEXT_RE.fullmatch(unit.name)
         ):
             args["unit"] = Var(
                 this=(self.UNABBREVIATED_UNIT_NAME.get(unit.name) or unit.name).upper()

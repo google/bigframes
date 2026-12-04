@@ -285,6 +285,15 @@ def build_date_diff(args: t.List) -> exp.Expression:
     return expr
 
 
+def _build_week_start(args: t.List) -> exp.WeekStart:
+    day = seq_get(args, 0)
+    if isinstance(day, exp.Expression) and not exp.TimeUnit.UNIT_TEXT_RE.fullmatch(
+        day.name
+    ):
+        return exp.WeekStart(this=day)
+    return exp.WeekStart(this=exp.var(day))
+
+
 def _build_regexp_extract(
     expr_type: t.Type[E], default_group: t.Optional[exp.Expression] = None
 ) -> t.Callable[[t.List, BigQuery], E]:
@@ -759,7 +768,7 @@ class BigQuery(Dialect):
             "FORMAT_TIMESTAMP": _build_format_time(exp.TsOrDsToTimestamp),
             "FORMAT_TIME": _build_format_time(exp.TsOrDsToTime),
             "FROM_HEX": exp.Unhex.from_arg_list,
-            "WEEK": lambda args: exp.WeekStart(this=exp.var(seq_get(args, 0))),
+            "WEEK": _build_week_start,
         }
         # Remove SEARCH to avoid parameter routing issues - let it fall back to Anonymous function
         FUNCTIONS.pop("SEARCH")
@@ -1555,7 +1564,11 @@ class BigQuery(Dialect):
 
         def datetrunc_sql(self, expression: exp.DateTrunc) -> str:
             unit = expression.unit
-            unit_sql = unit.name if unit.is_string else self.sql(unit)
+            unit_sql = (
+                unit.name
+                if unit.is_string and exp.TimeUnit.UNIT_TEXT_RE.fullmatch(unit.name)
+                else self.sql(unit)
+            )
             return self.func(
                 "DATE_TRUNC", expression.this, unit_sql, expression.args.get("zone")
             )

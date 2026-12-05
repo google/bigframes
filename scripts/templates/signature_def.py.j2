@@ -18,7 +18,7 @@ def {{ func_name }}(*args):
                 match_ok = False
         else:
             any1_val = args[{{ idx }}]
-        {% elif arg.value.startswith("list<") and arg.value.endswith(">") %}
+        {% elif arg.value.lower().startswith("list<") and arg.value.endswith(">") %}
         {% set inner_type = arg.value[5:-1] %}
         if not dtypes.is_array_like(args[{{ idx }}]):
             match_ok = False
@@ -33,20 +33,20 @@ def {{ func_name }}(*args):
             else:
                 any1_val = inner
             {% else %}
-            {% set dtype_expr = dtype_map[inner_type] %}
+            {% set dtype_expr = resolve_type(inner_type) %}
             try:
                 if dtypes.coerce_to_common(inner, {{ dtype_expr }}) != {{ dtype_expr }}:
                     match_ok = False
             except TypeError:
                 match_ok = False
             {% endif %}
-        {% elif arg.value == "struct" %}
+        {% elif arg.value == "struct" or arg.value.lower().startswith("nstruct<") %}
         if not dtypes.is_struct_like(args[{{ idx }}]):
             match_ok = False
         {% elif arg.value in ("date_part", "interval") %}
         pass
         {% else %}
-        {% set dtype_expr = dtype_map[arg.value] %}
+        {% set dtype_expr = resolve_type(arg.value) %}
         try:
             if dtypes.coerce_to_common(args[{{ idx }}], {{ dtype_expr }}) != {{ dtype_expr }}:
                 match_ok = False
@@ -58,20 +58,13 @@ def {{ func_name }}(*args):
         {% set return_type_yaml = impl.return_type %}
         {% if return_type_yaml == "any1" %}
         return any1_val
-        {% elif return_type_yaml.startswith("list<") and return_type_yaml.endswith(">") %}
-        {% set inner_type = return_type_yaml[5:-1] %}
-        {% if inner_type == "any1" %}
+        {% elif return_type_yaml == "list<any1>" %}
         if any1_val is not None:
             return dtypes.list_type(any1_val)
         else:
             return None
         {% else %}
-        {% set dtype_expr = dtype_map[inner_type] %}
-        return dtypes.list_type({{ dtype_expr }})
-        {% endif %}
-        {% else %}
-        {% set dtype_expr = dtype_map[return_type_yaml] %}
-        return {{ dtype_expr }}
+        return {{ resolve_type(return_type_yaml) }}
         {% endif %}
 
     {% endfor %}

@@ -47,18 +47,79 @@ TEMPLATES: dict[str, jinja2.Template] = _load_templates()
 
 
 def _unwrap_list_type(yaml_type: str) -> str | None:
-    if yaml_type.startswith("list<") and yaml_type.endswith(">"):
-        return yaml_type[5:-1]
-    return None
+    yaml_type = yaml_type.strip()
+    prefix = "list<"
+    if not yaml_type.lower().startswith(prefix) or not yaml_type.endswith(">"):
+        return None
+    return yaml_type[len(prefix) : -1].strip()
+
+
+def _split_top_level(text: str) -> list[str]:
+    parts: list[str] = []
+    start = 0
+    depth = 0
+    for i, ch in enumerate(text):
+        if ch == "<":
+            depth += 1
+        elif ch == ">":
+            depth -= 1
+            if depth < 0:
+                raise ValueError(f"Unbalanced angle brackets in type: {text}")
+        elif ch == "," and depth == 0:
+            parts.append(text[start:i])
+            start = i + 1
+    if depth != 0:
+        raise ValueError(f"Unbalanced angle brackets in type: {text}")
+    parts.append(text[start:])
+    return parts
+
+
+def _unwrap_nstruct_type(yaml_type: str) -> list[tuple[str, str]] | None:
+    """Parses `nstruct<field1: type1, field2: type2>` into `(name, type)` pairs."""
+    yaml_type = yaml_type.strip()
+    prefix = "nstruct<"
+    if not yaml_type.lower().startswith(prefix) or not yaml_type.endswith(">"):
+        return None
+    inner = yaml_type[len(prefix) : -1].strip()
+    if not inner:
+        raise ValueError(f"Empty nstruct type is not supported: {yaml_type}")
+
+    fields: list[tuple[str, str]] = []
+    for raw_field in _split_top_level(inner):
+        raw_field = raw_field.strip()
+        field_name, sep, field_type = raw_field.partition(":")
+        field_name = field_name.strip()
+        field_type = field_type.strip()
+        if not sep or not field_name or not field_type:
+            raise ValueError(
+                f"Invalid nstruct field (expected 'name: type'): {raw_field!r}"
+            )
+        fields.append((field_name, field_type))
+    return fields
 
 
 def _try_get_concrete_type_expr(yaml_type: str) -> str | None:
+    yaml_type = yaml_type.strip()
     if yaml_type in constants.DTYPE_MAP:
         return constants.DTYPE_MAP[yaml_type]
+
     inner = _unwrap_list_type(yaml_type)
-    if inner and inner in constants.DTYPE_MAP:
-        # TODO (b/540011825): Support recursive type parsing
-        return f"dtypes.list_type({constants.DTYPE_MAP[inner]})"
+    if inner is not None:
+        inner_expr = _try_get_concrete_type_expr(inner)
+        if inner_expr is None:
+            return None
+        return f"dtypes.list_type({inner_expr})"
+
+    fields = _unwrap_nstruct_type(yaml_type)
+    if fields is not None:
+        field_exprs: list[str] = []
+        for field_name, field_type in fields:
+            field_expr = _try_get_concrete_type_expr(field_type)
+            if field_expr is None:
+                return None
+            field_exprs.append(f"({field_name!r}, {field_expr})")
+        return f"dtypes.struct_type([{', '.join(field_exprs)}])"
+
     return None
 
 
@@ -69,11 +130,8 @@ def _get_concrete_type_expr(yaml_type: str) -> str:
     return expr
 
 
-def _is_concrete_type(yaml_type: str) -> bool:
-    return _try_get_concrete_type_expr(yaml_type) is not None
-
-
 def _validate_type(yaml_type: str) -> None:
+    yaml_type = yaml_type.strip()
     if (
         yaml_type in ("any1", "struct", "date_part", "interval")
         or yaml_type in constants.DTYPE_MAP
@@ -81,9 +139,14 @@ def _validate_type(yaml_type: str) -> None:
         return
     inner = _unwrap_list_type(yaml_type)
     if inner is not None:
-        if inner == "any1" or inner in constants.DTYPE_MAP:
-            return
-        raise ValueError(f"Unsupported inner type: {inner}")
+        _validate_type(inner)
+        return
+
+    fields = _unwrap_nstruct_type(yaml_type)
+    if fields is not None:
+        for _, field_type in fields:
+            _validate_type(field_type)
+        return
     raise ValueError(f"Unsupported type: {yaml_type}")
 
 
@@ -114,9 +177,9 @@ def render_signature_def(
     # inline the signature function as a lambda
     if len(return_types) == 1:
         ret_type = next(iter(return_types))
-        if _is_concrete_type(ret_type):
-            sig_expr = f"lambda *args: {_get_concrete_type_expr(ret_type)}"
-            return sig_expr, None
+        concrete_expr = _try_get_concrete_type_expr(ret_type)
+        if concrete_expr is not None:
+            return f"lambda *args: {concrete_expr}", None
 
     _validate_types(bq_func.impls)
 
@@ -129,7 +192,7 @@ def render_signature_def(
         max_args=max_args,
         impls=bq_func.impls,
         sql_name=bq_func.name,
-        dtype_map=constants.DTYPE_MAP,
+        resolve_type=_get_concrete_type_expr,
     )
 
     return sig_func_name, rendered

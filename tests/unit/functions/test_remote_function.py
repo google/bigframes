@@ -27,9 +27,9 @@ from bigframes.functions import (
     bigquery_routine_client,
     cloud_function_client,
     function_session,
-    udf_def,
     utils,
 )
+from bigframes.functions import specs as func_specs
 from bigframes.testing import mocks
 
 
@@ -257,7 +257,7 @@ def test_remote_function_reuse_true_passes_expected_config(
 
     mock_cf_client.find_reusable_cloud_function_endpoint.assert_called_once()
     _, kwargs = mock_cf_client.find_reusable_cloud_function_endpoint.call_args
-    assert isinstance(kwargs["expected_config"], udf_def.CloudRunFunctionConfig)
+    assert isinstance(kwargs["expected_config"], func_specs.CloudRunFunctionConfig)
     mock_cf_client.create_cloud_function.assert_not_called()
 
 
@@ -270,7 +270,7 @@ def test_sqlglot_remote_function_op_escapes_routine_ref():
         "my-proj", "ds` ; DROP TABLE t; --"
     ).routine("fn")
     op = ops.RemoteFunctionOp(
-        function_def=udf_def.BigqueryUdf(routine_ref=routine_ref, signature=sig)
+        function_def=func_specs.BigqueryUdf(routine_ref=routine_ref, signature=sig)
     )
 
     fn_name = generic_ops._get_remote_function_name(op)
@@ -417,5 +417,5 @@ def test_resolve_callable_signature_virtualizes_list_output_for_remote_function(
         return_list, None, None, remote_function_compatible=True
     )
 
-    assert isinstance(managed_sig.output, udf_def.DirectScalarType)
-    assert isinstance(remote_sig.output, udf_def.VirtualListTypeV1)
+    assert isinstance(managed_sig.output, func_specs.DirectScalarType)
+    assert isinstance(remote_sig.output, func_specs.VirtualListTypeV1)

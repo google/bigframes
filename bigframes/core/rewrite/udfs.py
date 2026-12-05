@@ -15,10 +15,10 @@ from __future__ import annotations
 
 import dataclasses
 
-import bigframes.functions.udf_def as udf_def
 import bigframes.operations as ops
 from bigframes.core import bigframe_node, expression
 from bigframes.core.rewrite import op_lowering
+from bigframes.functions import specs as func_specs
 
 
 @dataclasses.dataclass
@@ -33,7 +33,7 @@ class LowerRemoteFunctionRule(op_lowering.OpLoweringRule):
         devirtualized_expr = ops.RemoteFunctionOp(
             func_def.with_devirtualize(),
         ).as_expr(*expr.children)
-        if isinstance(func_def.signature.output, udf_def.VirtualListTypeV1):
+        if isinstance(func_def.signature.output, func_specs.VirtualListTypeV1):
             return func_def.signature.output.out_expr(devirtualized_expr)
         else:
             return devirtualized_expr

@@ -31,7 +31,8 @@ from packaging.requirements import InvalidRequirement, Requirement
 
 import bigframes.exceptions as bfe
 import bigframes.formatting_helpers as bf_formatting
-from bigframes.functions import constants, function_typing, udf_def
+from bigframes.functions import constants, function_typing
+from bigframes.functions import specs as func_specs
 
 
 def gcf_location_from_bq_location(bq_location: str) -> str:
@@ -281,7 +282,7 @@ def get_func_signature(
     func,
     input_types: type | Sequence[type] | None = None,
     output_type: type | None = None,
-) -> udf_def.UdfSignature:
+) -> func_specs.UdfSignature:
     # Add `eval_str = True` so that deferred annotations are turned into their
     # corresponding type objects.
     # https://docs.python.org/3/library/inspect.html#inspect.signature
@@ -290,7 +291,7 @@ def get_func_signature(
         input_types,
         output_type,
     )
-    return udf_def.UdfSignature.from_py_signature(py_sig)
+    return func_specs.UdfSignature.from_py_signature(py_sig)
 
 
 def resolve_signature(

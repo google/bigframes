@@ -15,14 +15,14 @@
 import dataclasses
 import typing
 
-from bigframes.functions import udf_def
+from bigframes import functions as bff
 from bigframes.operations import base_ops
 
 
 @dataclasses.dataclass(frozen=True)
 class PythonUdfOp(base_ops.NaryOp):
     name: typing.ClassVar[str] = "python_udf"
-    function_def: udf_def.PythonUdf
+    function_def: bff.PythonUdf
 
     @property
     def expensive(self) -> bool:
@@ -35,7 +35,7 @@ class PythonUdfOp(base_ops.NaryOp):
 @dataclasses.dataclass(frozen=True)
 class RemoteFunctionOp(base_ops.NaryOp):
     name: typing.ClassVar[str] = "remote_function"
-    function_def: udf_def.BigqueryUdf
+    function_def: bff.BigqueryUdf
 
     @property
     def expensive(self) -> bool:

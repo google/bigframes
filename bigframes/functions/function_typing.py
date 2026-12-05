@@ -40,21 +40,6 @@ RF_SUPPORTED_ARRAY_OUTPUT_PYTHON_TYPES = {bool, float, int, str}
 
 DEFAULT_RF_TYPE = RF_SUPPORTED_IO_PYTHON_TYPES[float]
 
-RF_SUPPORTED_IO_BIGQUERY_TYPEKINDS = {
-    "BOOLEAN",
-    "BOOL",
-    "BYTES",
-    "FLOAT",
-    "FLOAT64",
-    "INT64",
-    "INTEGER",
-    "STRING",
-    "ARRAY",
-}
-
-
-TIMEDELTA_DESCRIPTION_TAG = "#microseconds"
-
 
 class UnsupportedTypeError(ValueError):
     def __init__(self, type_, supported_types):

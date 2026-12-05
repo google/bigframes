@@ -72,16 +72,15 @@ import bigframes.core.indexes.multi
 import bigframes.core.pyformat
 import bigframes.core.sql
 import bigframes.formatting_helpers
-import bigframes.functions.function as bff
 import bigframes.session._io.bigquery as bf_io_bigquery
 import bigframes.session.clients
 import bigframes.session.validation
 from bigframes import exceptions as bfe
+from bigframes import functions as bff
 from bigframes import version
 from bigframes.core import blocks, utils
 from bigframes.core.compile.sqlglot import sql as sg_sql
 from bigframes.core.logging import log_adapter
-from bigframes.functions import function_session
 from bigframes.session import bigquery_session, executor, proxy_executor
 
 # Avoid circular imports.
@@ -315,7 +314,7 @@ class Session(
             kms_key=self._bq_kms_key_name,
             publisher=self._publisher,
         )
-        self._function_session = function_session.FunctionSession(
+        self._function_session = bff.FunctionSession(
             gcp_project_id=project,
             location=self._location,
             bq_client=self._clients_provider.bqclient,

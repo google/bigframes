@@ -21,9 +21,9 @@ from google.cloud import bigquery
 from bigframes.functions import (
     bigquery_routine_client,
     function_template,
-    udf_def,
     utils,
 )
+from bigframes.functions import specs as func_specs
 
 
 @pytest.fixture
@@ -53,8 +53,8 @@ def test_provision_bq_managed_function_validates_routine_name(client):
         return x + 1
 
     sig = utils.get_func_signature(add_one)
-    config = udf_def.ManagedFunctionConfig(
-        code=udf_def.CodeDef.from_func(add_one),
+    config = func_specs.ManagedFunctionConfig(
+        code=func_specs.CodeDef.from_func(add_one),
         signature=sig,
         max_batching_rows=None,
         container_cpu=None,
@@ -80,8 +80,8 @@ def test_provision_bq_managed_function_escapes_identifiers_options_and_code(clie
         return x + "'''" + """double triple""" + r"\n"
 
     sig = utils.get_func_signature(fn_with_triple_quotes)
-    config = udf_def.ManagedFunctionConfig(
-        code=udf_def.CodeDef.from_func(
+    config = func_specs.ManagedFunctionConfig(
+        code=func_specs.CodeDef.from_func(
             fn_with_triple_quotes, package_requirements=["tabulate>=0.9"]
         ),
         signature=sig,
@@ -125,7 +125,7 @@ def test_create_bq_remote_function_escapes_identifiers_and_options(client):
         return x + 1
 
     sig = utils.get_func_signature(add_one).to_remote_function_compatible()
-    rf_config = udf_def.RemoteFunctionConfig(
+    rf_config = func_specs.RemoteFunctionConfig(
         endpoint="https://example.a.run.app/path?q='quoted'",
         signature=sig,
         connection_id="conn`id",
@@ -162,7 +162,7 @@ def test_create_bq_remote_function_validates_routine_name_before_creating_connec
         return x + 1
 
     sig = utils.get_func_signature(add_one).to_remote_function_compatible()
-    rf_config = udf_def.RemoteFunctionConfig(
+    rf_config = func_specs.RemoteFunctionConfig(
         endpoint="https://example.a.run.app",
         signature=sig,
         connection_id="conn_id",

@@ -20,7 +20,7 @@ import bigframes.pandas as bpd
 from bigframes import dtypes
 from bigframes import operations as ops
 from bigframes.core import expression as ex
-from bigframes.functions import udf_def
+from bigframes.functions import specs as func_specs
 from bigframes.testing import utils
 
 pytest.importorskip("pytest_snapshot")
@@ -166,26 +166,26 @@ def test_tojson_invalid(scalar_types_df: bpd.DataFrame, json_types_df: bpd.DataF
 def test_remote_function_op(scalar_types_df: bpd.DataFrame, snapshot):
     bf_df = scalar_types_df[["int64_col", "float64_col", "string_col"]]
     op = ops.RemoteFunctionOp(
-        function_def=udf_def.BigqueryUdf(
+        function_def=func_specs.BigqueryUdf(
             routine_ref=bigquery.RoutineReference.from_string(
                 "my_project.my_dataset.my_routine"
             ),
-            signature=udf_def.UdfSignature(
+            signature=func_specs.UdfSignature(
                 inputs=(
-                    udf_def.UdfArg(
+                    func_specs.UdfArg(
                         "x",
-                        udf_def.DirectScalarType(int),
+                        func_specs.DirectScalarType(int),
                     ),
-                    udf_def.UdfArg(
+                    func_specs.UdfArg(
                         "y",
-                        udf_def.DirectScalarType(float),
+                        func_specs.DirectScalarType(float),
                     ),
-                    udf_def.UdfArg(
+                    func_specs.UdfArg(
                         "z",
-                        udf_def.DirectScalarType(str),
+                        func_specs.DirectScalarType(str),
                     ),
                 ),
-                output=udf_def.DirectScalarType(float),
+                output=func_specs.DirectScalarType(float),
             ),
         )
     )

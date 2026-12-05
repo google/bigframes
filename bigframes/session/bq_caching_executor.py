@@ -35,7 +35,6 @@ import bigframes.core.ordering
 import bigframes.core.schema as schemata
 import bigframes.core.tree_properties as tree_properties
 import bigframes.dtypes
-import bigframes.functions.function_session as bff_session
 import bigframes.operations as ops
 import bigframes.session._io.bigquery as bq_io
 import bigframes.session.execution_cache as execution_cache
@@ -43,6 +42,7 @@ import bigframes.session.execution_spec as ex_spec
 import bigframes.session.metrics
 import bigframes.session.planner
 import bigframes.session.temporary_storage
+from bigframes import functions as bff
 from bigframes.core import (
     compile,
     expression,
@@ -53,7 +53,6 @@ from bigframes.core import (
 )
 from bigframes.core.compile.sqlglot import sql as sg_sql
 from bigframes.core.compile.sqlglot import sqlglot_ir
-from bigframes.functions import udf_def
 from bigframes.session import (
     direct_gbq_execution,
     executor,
@@ -130,7 +129,7 @@ class BigQueryCachingExecutor(executor.Executor):
         labels: tuple[tuple[str, str], ...] = (),
         compiler_name: Literal["ibis", "sqlglot"] = "sqlglot",
         cache: Optional[execution_cache.ExecutionCache] = None,
-        function_manager: bff_session.FunctionSession,
+        function_manager: bff.FunctionSession,
     ):
         self.bqclient = bqclient
         self.storage_manager = storage_manager
@@ -551,7 +550,7 @@ class BigQueryCachingExecutor(executor.Executor):
         self, plan: nodes.BigFrameNode
     ) -> nodes.BigFrameNode:
         referenced_udfs = list(set(self._collect_udf_defs(plan)))
-        deployed_mapping: dict[udf_def.PythonUdf, udf_def.BigqueryUdf] = {}
+        deployed_mapping: dict[bff.PythonUdf, bff.BigqueryUdf] = {}
         tasks = [
             asyncio.to_thread(
                 self._function_manager._deploy_udf,
@@ -564,8 +563,8 @@ class BigQueryCachingExecutor(executor.Executor):
 
         return self._subsitute_temporary_functions(plan, deployed_mapping)
 
-    def _collect_udf_defs(self, plan: nodes.BigFrameNode) -> list[udf_def.PythonUdf]:
-        udf_defs: list[udf_def.PythonUdf] = []
+    def _collect_udf_defs(self, plan: nodes.BigFrameNode) -> list[bff.PythonUdf]:
+        udf_defs: list[bff.PythonUdf] = []
         exprs = [
             expr for node in plan.unique_nodes() for expr in node._node_expressions
         ]
@@ -574,7 +573,7 @@ class BigQueryCachingExecutor(executor.Executor):
             if (
                 isinstance(expr_node, expression.OpExpression)
                 and isinstance(expr_node.op, ops.PythonUdfOp)
-                and isinstance(expr_node.op.function_def, udf_def.PythonUdf)
+                and isinstance(expr_node.op.function_def, bff.PythonUdf)
             ):
                 udf_defs.append(expr_node.op.function_def)
         return udf_defs
@@ -582,7 +581,7 @@ class BigQueryCachingExecutor(executor.Executor):
     def _subsitute_temporary_functions(
         self,
         plan: nodes.BigFrameNode,
-        deployed_mapping: dict[udf_def.PythonUdf, udf_def.BigqueryUdf],
+        deployed_mapping: dict[bff.PythonUdf, bff.BigqueryUdf],
     ) -> nodes.BigFrameNode:
         def replace_udf_expr(e: expression.Expression) -> expression.Expression:
             if isinstance(e, expression.OpExpression) and isinstance(

@@ -25,6 +25,7 @@ import bigframes.dataframe
 import bigframes.dtypes
 import bigframes.exceptions as bfe
 import bigframes.pandas as bpd
+from bigframes import functions as bff
 
 prefixer = test_utils.prefixer.Prefixer("bigframes", "")
 
@@ -1166,14 +1167,12 @@ def test_managed_function_series_apply_args(
 
 
 def test_deferred_unnamed_udf_execution(session, scalars_dfs):
-    import bigframes.functions.udf_def as udf_def
-
     # Create an unnamed UDF (name=None)
     @session.udf()
     def unnamed_multiplier(x: int) -> int:
         return x * 3
 
-    assert isinstance(unnamed_multiplier.udf_def, udf_def.PythonUdf)
+    assert isinstance(unnamed_multiplier.udf_def, bff.PythonUdf)
 
     scalars_df, scalars_pandas_df = scalars_dfs
     bf_series = scalars_df["int64_too"]
@@ -1193,8 +1192,6 @@ def test_deferred_unnamed_udf_execution(session, scalars_dfs):
 
 
 def test_deferred_udf_with_runtime_requirements(session, scalars_dfs):
-    import bigframes.functions.udf_def as udf_def
-
     # Create an unnamed UDF with custom options
     @session.udf(
         container_cpu=1,
@@ -1204,7 +1201,7 @@ def test_deferred_udf_with_runtime_requirements(session, scalars_dfs):
     def heavy_unnamed_udf(x: int) -> int:
         return x + 100
 
-    assert isinstance(heavy_unnamed_udf.udf_def, udf_def.PythonUdf)
+    assert isinstance(heavy_unnamed_udf.udf_def, bff.PythonUdf)
 
     scalars_df, scalars_pandas_df = scalars_dfs
     bf_series = scalars_df["int64_too"]

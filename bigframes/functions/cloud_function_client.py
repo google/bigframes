@@ -29,7 +29,8 @@ from google.cloud import functions_v2
 
 import bigframes.formatting_helpers as bf_formatting
 from bigframes.functions import function_template as bff_template
-from bigframes.functions import udf_def, utils
+from bigframes.functions import specs as func_specs
+from bigframes.functions import utils
 
 logger = logging.getLogger(__name__)
 
@@ -69,10 +70,10 @@ def _has_deploy_nonce(function: functions_v2.Function, deploy_nonce: str) -> boo
 
 
 def _generate_cloud_function_code(
-    code_def: udf_def.CodeDef,
+    code_def: func_specs.CodeDef,
     directory: str,
     *,
-    udf_signature: udf_def.UdfSignature,
+    udf_signature: func_specs.UdfSignature,
 ) -> str:
     """Generate the cloud function code for a given user defined function."""
     if code_def.package_requirements:
@@ -125,7 +126,7 @@ class CloudFunctionClient:
     def _matches_build_config(
         self,
         build_config: functions_v2.BuildConfig,
-        config: udf_def.CloudRunFunctionConfig,
+        config: func_specs.CloudRunFunctionConfig,
     ) -> bool:
         """Verify runtime and build-time fields on an existing BuildConfig."""
         if build_config.runtime != utils.get_python_version(is_compat=True):
@@ -144,7 +145,7 @@ class CloudFunctionClient:
     def _matches_service_config(
         self,
         service_config: functions_v2.ServiceConfig,
-        config: udf_def.CloudRunFunctionConfig,
+        config: func_specs.CloudRunFunctionConfig,
     ) -> bool:
         """Verify security-critical runtime fields on an existing ServiceConfig."""
         expected_ingress = _INGRESS_SETTINGS_MAP.get(config.ingress_settings)
@@ -177,7 +178,7 @@ class CloudFunctionClient:
     def _matches_cloud_function_config(
         self,
         existing: functions_v2.Function,
-        config: udf_def.CloudRunFunctionConfig,
+        config: func_specs.CloudRunFunctionConfig,
     ) -> bool:
         """Verify security-critical and runtime fields on an existing Cloud Function."""
         if existing.service_config is None or existing.build_config is None:
@@ -214,7 +215,7 @@ class CloudFunctionClient:
         self,
         name: str,
         existing: functions_v2.Function,
-        expected_config: udf_def.CloudRunFunctionConfig,
+        expected_config: func_specs.CloudRunFunctionConfig,
     ) -> None:
         """Raise ValueError if an existing Cloud Function is not safe to reuse."""
         if not self._matches_cloud_function_config(existing, expected_config):
@@ -228,7 +229,7 @@ class CloudFunctionClient:
     def find_reusable_cloud_function_endpoint(
         self,
         name: str,
-        expected_config: udf_def.CloudRunFunctionConfig,
+        expected_config: func_specs.CloudRunFunctionConfig,
     ) -> str | None:
         """Return the HTTP endpoint of an existing reusable Cloud Function, or None.
 
@@ -249,7 +250,7 @@ class CloudFunctionClient:
         return uri
 
     def _upload_cloud_function_source(
-        self, config: udf_def.CloudRunFunctionConfig
+        self, config: func_specs.CloudRunFunctionConfig
     ) -> tuple[str, functions_v2.StorageSource]:
         """Generate, zip, and upload Cloud Function source code to GCS."""
         with tempfile.TemporaryDirectory() as scratch_dir:
@@ -293,7 +294,7 @@ class CloudFunctionClient:
 
     def _build_cloud_function_build_config(
         self,
-        config: udf_def.CloudRunFunctionConfig,
+        config: func_specs.CloudRunFunctionConfig,
         *,
         entry_point: str,
         storage_source: functions_v2.StorageSource,
@@ -322,7 +323,7 @@ class CloudFunctionClient:
         return build_config
 
     def _build_cloud_function_service_config(
-        self, config: udf_def.CloudRunFunctionConfig
+        self, config: func_specs.CloudRunFunctionConfig
     ) -> functions_v2.ServiceConfig:
         """Build and validate the Cloud Functions v2 ServiceConfig proto."""
         service_config = functions_v2.ServiceConfig()
@@ -383,7 +384,7 @@ class CloudFunctionClient:
     def _build_create_function_request(
         self,
         name: str,
-        config: udf_def.CloudRunFunctionConfig,
+        config: func_specs.CloudRunFunctionConfig,
         *,
         build_config: functions_v2.BuildConfig,
         service_config: functions_v2.ServiceConfig,
@@ -407,7 +408,7 @@ class CloudFunctionClient:
     def _resolve_existing_cloud_function_endpoint(
         self,
         name: str,
-        config: udf_def.CloudRunFunctionConfig,
+        config: func_specs.CloudRunFunctionConfig,
         *,
         deploy_nonce: str,
         maybe_reuse: bool,
@@ -428,7 +429,7 @@ class CloudFunctionClient:
     def create_cloud_function(
         self,
         name: str,
-        func_def: udf_def.CloudRunFunctionConfig,
+        func_def: func_specs.CloudRunFunctionConfig,
         *,
         maybe_reuse: bool = False,
     ) -> str:

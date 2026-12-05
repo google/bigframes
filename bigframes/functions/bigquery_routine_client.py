@@ -17,16 +17,20 @@ from __future__ import annotations
 import logging
 import re
 import textwrap
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import google.api_core.exceptions
 from google.cloud import bigquery
 
-import bigframes.core.events
 import bigframes.formatting_helpers as bf_formatting
 from bigframes import clients
 from bigframes.functions import function_template as bff_template
-from bigframes.functions import udf_def, utils
+from bigframes.functions import specs as func_specs
+from bigframes.functions import utils
+
+if TYPE_CHECKING:
+    # Avoid circular import
+    import bigframes.core.events
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +62,7 @@ def _format_function_options(function_options: dict[str, Any]) -> str:
 
 
 def _build_managed_function_options(
-    config: udf_def.ManagedFunctionConfig,
+    config: func_specs.ManagedFunctionConfig,
 ) -> dict[str, Any]:
     managed_function_options: dict[str, Any] = {
         "runtime_version": _MANAGED_FUNC_PYTHON_VERSION,
@@ -148,7 +152,7 @@ class BigQueryRoutineClient:
     def _compile_remote_function_ddl(
         self,
         routine_ref: bigquery.RoutineReference,
-        config: udf_def.RemoteFunctionConfig,
+        config: func_specs.RemoteFunctionConfig,
     ) -> str:
         # Deferred import to avoid circular dependency with bigframes.operations
         from bigframes.core.compile.sqlglot import sql as sg_sql
@@ -183,7 +187,7 @@ class BigQueryRoutineClient:
     def create_bq_remote_function(
         self,
         routine_ref: bigquery.RoutineReference,
-        config: udf_def.RemoteFunctionConfig,
+        config: func_specs.RemoteFunctionConfig,
         maybe_reuse: bool,
         try_create_connection: bool,
     ) -> None:
@@ -211,7 +215,7 @@ class BigQueryRoutineClient:
     def _compile_managed_function_ddl(
         self,
         routine_ref: bigquery.RoutineReference,
-        config: udf_def.ManagedFunctionConfig,
+        config: func_specs.ManagedFunctionConfig,
     ) -> str:
         # Deferred import to avoid circular dependency with bigframes.operations
         from bigframes.core.compile.sqlglot import sql as sg_sql
@@ -256,7 +260,7 @@ class BigQueryRoutineClient:
     def provision_bq_managed_function(
         self,
         routine_ref: bigquery.RoutineReference,
-        config: udf_def.ManagedFunctionConfig,
+        config: func_specs.ManagedFunctionConfig,
     ) -> None:
         """Create a BigQuery managed function."""
 
@@ -280,14 +284,14 @@ class BigQueryRoutineClient:
 
     def get_remote_function_specs(
         self, remote_function_name: bigquery.RoutineReference
-    ) -> udf_def.RemoteFunctionConfig | None:
+    ) -> func_specs.RemoteFunctionConfig | None:
         """Check whether a remote function already exists for the udf."""
         try:
             routine = self._bq_client.get_routine(str(remote_function_name))
             if routine.reference == remote_function_name:
                 try:
-                    return udf_def.RemoteFunctionConfig.from_bq_routine(routine)
-                except udf_def.ReturnTypeMissingError:
+                    return func_specs.RemoteFunctionConfig.from_bq_routine(routine)
+                except func_specs.ReturnTypeMissingError:
                     # The remote function exists, but it's missing a return type.
                     # Something is wrong with the function, so we should replace it.
                     return None

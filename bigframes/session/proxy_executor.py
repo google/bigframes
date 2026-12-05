@@ -22,8 +22,8 @@ import google.cloud.bigquery as bigquery
 import google.cloud.exceptions
 
 import bigframes.core
-import bigframes.functions.function_session as bff_session
 from bigframes import exceptions as bfe
+from bigframes import functions as bff
 from bigframes.session import (
     bq_caching_executor,
     execution_cache,
@@ -51,7 +51,7 @@ class DualCompilerProxyExecutor(executor.Executor):
         metrics: Optional[bigframes.session.metrics.ExecutionMetrics] = None,
         enable_polars_execution: bool = False,
         publisher: bigframes.core.events.Publisher,
-        function_manager: bff_session.FunctionSession,
+        function_manager: bff.FunctionSession,
         labels: tuple[tuple[str, str], ...] = (),
     ):
         self._enable_polars_execution = enable_polars_execution

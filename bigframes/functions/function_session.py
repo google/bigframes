@@ -26,7 +26,6 @@ from typing import TYPE_CHECKING, Literal, Sequence, cast
 import google.api_core.exceptions
 from google.cloud import bigquery, functions_v2
 
-import bigframes.core.events
 import bigframes.exceptions as bfe
 import bigframes.formatting_helpers as bf_formatting
 from bigframes import clients
@@ -34,12 +33,14 @@ from bigframes.functions import (
     bigquery_routine_client,
     cloud_function_client,
     constants,
-    udf_def,
+    routines,
     utils,
 )
-from bigframes.functions import function as bq_functions
+from bigframes.functions import specs as func_specs
 
 if TYPE_CHECKING:
+    # Avoid circular imports
+    import bigframes.core.events
     from bigframes.session import anonymous_dataset
 
 
@@ -71,7 +72,7 @@ def _resolve_callable_signature(
     output_type: type | None,
     *,
     remote_function_compatible: bool = False,
-) -> udf_def.UdfSignature:
+) -> func_specs.UdfSignature:
     """Validate that ``func`` is callable and resolve its BigFrames UDF signature."""
     if not callable(func):
         raise bf_formatting.create_exception_with_feedback_link(
@@ -84,7 +85,7 @@ def _resolve_callable_signature(
     return udf_sig
 
 
-def _warn_if_row_processor(udf_sig: udf_def.UdfSignature) -> None:
+def _warn_if_row_processor(udf_sig: func_specs.UdfSignature) -> None:
     if udf_sig.is_row_processor:
         msg = bfe.format_message("input_types=Series is in preview.")
         warnings.warn(msg, stacklevel=2, category=bfe.PreviewWarning)
@@ -116,7 +117,7 @@ def _infer_milli_cpus_from_memory(memory_mib: int) -> int:
 
 def _build_cloud_run_function_config(
     func,
-    udf_sig: udf_def.UdfSignature,
+    udf_sig: func_specs.UdfSignature,
     *,
     packages: Sequence[str] | None,
     cloud_function_service_account: str,
@@ -130,7 +131,7 @@ def _build_cloud_run_function_config(
     cloud_function_cpus: float | None,
     cloud_function_ingress_settings: _IngressSetting,
     cloud_build_service_account: str | None,
-) -> udf_def.CloudRunFunctionConfig:
+) -> func_specs.CloudRunFunctionConfig:
     """Compute Cloud Run sizing defaults and build a ``CloudRunFunctionConfig``."""
     full_package_requirements = utils.get_updated_package_requirements(
         packages or [], udf_sig.is_row_processor
@@ -150,8 +151,8 @@ def _build_cloud_run_function_config(
     # Cloud Run enforces max concurrency == 1 for vCPUs < 1.
     concurrency = (workers * threads) if (expected_milli_cpus >= 1000) else 1
 
-    return udf_def.CloudRunFunctionConfig(
-        code=udf_def.CodeDef.from_func(func, full_package_requirements),
+    return func_specs.CloudRunFunctionConfig(
+        code=func_specs.CodeDef.from_func(func, full_package_requirements),
         signature=udf_sig,
         timeout_seconds=cloud_function_timeout,
         max_instance_count=cloud_function_max_instances,
@@ -298,7 +299,7 @@ class FunctionSession:
 
     def _get_or_create_cloud_function(
         self,
-        cloud_func_spec: udf_def.CloudRunFunctionConfig,
+        cloud_func_spec: func_specs.CloudRunFunctionConfig,
         *,
         name: str | None,
         reuse: bool,
@@ -351,28 +352,58 @@ class FunctionSession:
 
         raise AssertionError("Unreachable: loop either returns or raises.")
 
+    def _deploy_bq_remote_function(
+        self,
+        config: func_specs.RemoteFunctionConfig,
+        *,
+        name: str | None,
+        dataset: bigquery.DatasetReference,
+        reuse: bool,
+        unique_suffix: str | None,
+    ) -> func_specs.BigqueryUdf:
+        remote_function_name = name or config.get_name(
+            session_id=self.session_id,
+            unique_suffix=unique_suffix,
+        )
+        routine_ref = self._resolve_routine_reference(
+            remote_function_name, dataset=dataset
+        )
+        if not name:
+            self._add_temp_remote_function(routine_ref)
+
+        self._bq_routine_client.create_bq_remote_function(
+            config=config,
+            routine_ref=routine_ref,
+            maybe_reuse=reuse,
+            try_create_connection=self._manage_connections,
+        )
+        return func_specs.BigqueryUdf(
+            routine_ref=routine_ref,
+            signature=config.signature,
+        )
+
     def _deploy_managed_function(
         self,
-        config: udf_def.ManagedFunctionConfig,
+        config: func_specs.ManagedFunctionConfig,
         name: str,
         temp: bool,
         dataset: bigquery.DatasetReference | None = None,
-    ) -> udf_def.BigqueryUdf:
+    ) -> func_specs.BigqueryUdf:
         routine_ref = self._resolve_routine_reference(name, dataset=dataset)
         if temp:
             self._add_temp_remote_function(routine_ref)
         self._bq_routine_client.provision_bq_managed_function(
             routine_ref=routine_ref, config=config
         )
-        return udf_def.BigqueryUdf(
+        return func_specs.BigqueryUdf(
             routine_ref=routine_ref,
             signature=config.signature,
         )
 
     def _deploy_udf(
         self,
-        bq_udf: udf_def.PythonUdf,
-    ) -> udf_def.BigqueryUdf:
+        bq_udf: func_specs.PythonUdf,
+    ) -> func_specs.BigqueryUdf:
         """Deploy a UDF to BigQuery if not already deployed."""
         udf_hash = bq_udf.stable_hash()
 
@@ -382,7 +413,7 @@ class FunctionSession:
         while True:
             with self._artifacts_lock:
                 if udf_hash in self._deployed_routines:
-                    return udf_def.BigqueryUdf(
+                    return func_specs.BigqueryUdf(
                         routine_ref=routine_ref,
                         signature=bq_udf.signature,
                     )
@@ -404,7 +435,7 @@ class FunctionSession:
         with self._artifacts_lock:
             self._deploying_routines.discard(udf_hash)
             self._deployed_routines.add(udf_hash)
-        return udf_def.BigqueryUdf(
+        return func_specs.BigqueryUdf(
             routine_ref=routine_ref,
             signature=bq_udf.signature,
         )
@@ -521,33 +552,19 @@ class FunctionSession:
                 reuse=reuse,
             )
 
-            remote_function_config = udf_def.RemoteFunctionConfig(
+            remote_function_config = func_specs.RemoteFunctionConfig(
                 endpoint=cf_endpoint,
                 connection_id=bq_connection_id,
                 max_batching_rows=max_batching_rows or 1000,
                 signature=udf_sig,
                 bq_metadata=udf_sig.protocol_metadata,
             )
-            remote_function_name = name or remote_function_config.get_name(
-                session_id=self.session_id,
+            udf_definition = self._deploy_bq_remote_function(
+                remote_function_config,
+                name=name,
+                dataset=dataset_ref,
+                reuse=reuse,
                 unique_suffix=unique_suffix,
-            )
-            routine_ref = self._resolve_routine_reference(
-                remote_function_name, dataset=dataset_ref
-            )
-            if not name:
-                self._add_temp_remote_function(routine_ref)
-
-            self._bq_routine_client.create_bq_remote_function(
-                config=remote_function_config,
-                routine_ref=routine_ref,
-                maybe_reuse=reuse,
-                try_create_connection=self._manage_connections,
-            )
-
-            udf_definition = udf_def.BigqueryUdf(
-                routine_ref=routine_ref,
-                signature=udf_sig,
             )
             _warn_if_row_processor(udf_sig)
 
@@ -557,7 +574,7 @@ class FunctionSession:
                 )
             )
             return functools.wraps(func)(
-                bq_functions.BigqueryCallableRoutine(
+                routines.BigqueryCallableRoutine(
                     udf_definition,
                     self._bq_routine_client.bq_client,
                     cloud_function_ref=cf_full_path,
@@ -609,15 +626,15 @@ class FunctionSession:
             udf_sig = _resolve_callable_signature(func, input_types, output_type)
             _warn_if_row_processor(udf_sig)
 
-            code_def = udf_def.CodeDef.from_func(func, package_requirements=packages)
-            requirements = udf_def.RuntimeRequirements(
+            code_def = func_specs.CodeDef.from_func(func, package_requirements=packages)
+            requirements = func_specs.RuntimeRequirements(
                 container_cpu=container_cpu,
                 container_memory=container_memory,
                 bq_connection_id=bq_connection_id,
                 max_batching_rows=max_batching_rows,
                 packages=tuple(packages) if packages else (),
             )
-            udf_definition = udf_def.PythonUdf(
+            udf_definition = func_specs.PythonUdf(
                 signature=udf_sig,
                 code=code_def,
                 requirements=requirements,
@@ -626,7 +643,7 @@ class FunctionSession:
             if (
                 not name and not dataset and not _force_deploy
             ):  # session-owned resource - deferred deployment
-                return bq_functions.UdfRoutine(func=func, _udf_def=udf_definition)
+                return routines.UdfRoutine(func=func, _udf_def=udf_definition)
 
             # Deploy immediately
             config = udf_definition.to_managed_function_config()
@@ -637,7 +654,7 @@ class FunctionSession:
                 temp=(name is None),
                 dataset=dataset_ref,
             )
-            return bq_functions.BigqueryCallableRoutine(
+            return routines.BigqueryCallableRoutine(
                 rf_def,
                 self._bq_routine_client.bq_client,
                 local_func=func,

@@ -18,10 +18,9 @@ import inspect
 import typing
 
 import bigframes.core.expression as ex
+from bigframes import functions as bff
 from bigframes._config import options
 from bigframes.exceptions import TranspilationError
-from bigframes.functions import Udf
-from bigframes.functions.udf_def import BigqueryUdf, PythonUdf
 from bigframes.operations import base_ops, remote_function_ops
 
 ArgKind = typing.Literal[
@@ -168,11 +167,11 @@ def func_to_expr(op) -> CallableExpression:
     """
     Convert various bigframes, python functions into bigframes CallableExpression.
     """
-    if isinstance(op, Udf):
+    if isinstance(op, bff.Udf):
         bq_op: base_ops.NaryOp
-        if isinstance(op.udf_def, BigqueryUdf):
+        if isinstance(op.udf_def, bff.BigqueryUdf):
             bq_op = remote_function_ops.RemoteFunctionOp(function_def=op.udf_def)
-        elif isinstance(op.udf_def, PythonUdf):
+        elif isinstance(op.udf_def, bff.PythonUdf):
             bq_op = remote_function_ops.PythonUdfOp(function_def=op.udf_def)
         else:
             raise TypeError(f"Unsupported UDF definition: {op.udf_def}")

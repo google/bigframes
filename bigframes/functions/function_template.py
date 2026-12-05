@@ -21,7 +21,7 @@ import os
 import re
 import textwrap
 
-from bigframes.functions import udf_def
+from bigframes.functions import specs as func_specs
 
 logger = logging.getLogger(__name__)
 
@@ -223,7 +223,7 @@ def udf_http_row_processor(request):
         return jsonify({"errorMessage": traceback.format_exc()}), 400
 
 
-def generate_udf_code(code_def: udf_def.CodeDef, directory: str):
+def generate_udf_code(code_def: func_specs.CodeDef, directory: str):
     """Generate serialized code using cloudpickle given a udf."""
     udf_code_file_name = "udf.py"
     udf_pickle_file_name = "udf.cloudpickle"
@@ -244,10 +244,10 @@ def generate_udf_code(code_def: udf_def.CodeDef, directory: str):
 
 
 def generate_cloud_function_main_code(
-    code_def: udf_def.CodeDef,
+    code_def: func_specs.CodeDef,
     directory: str,
     *,
-    udf_signature: udf_def.UdfSignature,
+    udf_signature: func_specs.UdfSignature,
 ):
     """Get main.py code for the cloud function for the given user defined function."""
 
@@ -293,8 +293,8 @@ output_type = {repr(output_type)}
 
 
 def generate_managed_function_code(
-    code_def: udf_def.CodeDef,
-    signature: udf_def.UdfSignature,
+    code_def: func_specs.CodeDef,
+    signature: func_specs.UdfSignature,
     capture_references: bool,
 ) -> str:
     """Generates the Python code block for managed Python UDF."""

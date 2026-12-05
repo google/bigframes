@@ -11,8 +11,16 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-from bigframes.functions.function import Udf
+from bigframes.functions.function_session import FunctionSession, clean_up_by_session_id
+from bigframes.functions.loader import read_gbq_function
+from bigframes.functions.routines import Udf
+from bigframes.functions.specs import BigqueryUdf, PythonUdf
 
 __all__ = [
+    "BigqueryUdf",
+    "FunctionSession",
+    "PythonUdf",
     "Udf",
+    "clean_up_by_session_id",
+    "read_gbq_function",
 ]

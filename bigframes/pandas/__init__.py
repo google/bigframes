@@ -87,11 +87,11 @@ import bigframes._config as config
 import bigframes.core.global_session as global_session
 import bigframes.core.indexes
 import bigframes.dataframe
-import bigframes.functions.function_session as bff_session
 import bigframes.series
 import bigframes.session
 import bigframes.session._io.bigquery
 import bigframes.version
+from bigframes import functions as bff
 from bigframes.core.col import col
 from bigframes.core.logging import log_adapter
 from bigframes.core.reshape.api import concat, crosstab, cut, get_dummies, merge, qcut
@@ -355,7 +355,7 @@ def clean_up_by_session_id(
         session.bqclient, dataset, session_id
     )
 
-    bff_session.clean_up_by_session_id(
+    bff.clean_up_by_session_id(
         session.bqclient, session.cloudfunctionsclient, dataset, session_id
     )
 

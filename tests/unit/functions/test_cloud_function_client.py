@@ -18,7 +18,8 @@ import google.api_core.exceptions
 import pytest
 from google.cloud import functions_v2
 
-from bigframes.functions import cloud_function_client, udf_def, utils
+from bigframes.functions import cloud_function_client, utils
+from bigframes.functions import specs as func_specs
 
 _UPLOAD_URL_RESPONSE = functions_v2.GenerateUploadUrlResponse(
     upload_url="https://storage.googleapis.com/upload-target",
@@ -38,7 +39,7 @@ def _create_sample_cloud_run_config(
     vpc_connector=None,
     vpc_connector_egress_settings="private-ranges-only",
     cloud_build_service_account=None,
-) -> udf_def.CloudRunFunctionConfig:
+) -> func_specs.CloudRunFunctionConfig:
     if func is None:
 
         def add_one(x: int) -> int:
@@ -46,8 +47,8 @@ def _create_sample_cloud_run_config(
 
         func = add_one
     sig = utils.get_func_signature(func).to_remote_function_compatible()
-    return udf_def.CloudRunFunctionConfig(
-        code=udf_def.CodeDef.from_func(func, packages),
+    return func_specs.CloudRunFunctionConfig(
+        code=func_specs.CodeDef.from_func(func, packages),
         signature=sig,
         timeout_seconds=timeout_seconds,
         max_instance_count=None,
@@ -67,7 +68,7 @@ def _create_sample_cloud_run_config(
 
 
 def _create_matching_gcf_resource(
-    config: udf_def.CloudRunFunctionConfig,
+    config: func_specs.CloudRunFunctionConfig,
     *,
     uri: str = "https://example-cf.a.run.app",
     labels: dict | None = None,
@@ -461,7 +462,7 @@ def test_generate_cloud_function_code_validates_package_requirements(tmp_path):
         return x + 1
 
     sig = utils.get_func_signature(add_one).to_remote_function_compatible()
-    code_def = udf_def.CodeDef.from_func(
+    code_def = func_specs.CodeDef.from_func(
         add_one, package_requirements=["--extra-index-url https://example.com"]
     )
 

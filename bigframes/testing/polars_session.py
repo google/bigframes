@@ -26,7 +26,8 @@ import bigframes.dataframe
 import bigframes.session.execution_spec
 import bigframes.session.executor
 import bigframes.session.metrics
-from bigframes.functions import function, udf_def, utils
+from bigframes.functions import routines, utils
+from bigframes.functions import specs as func_specs
 
 
 # Does not support to_sql, dry_run, peek, cached
@@ -126,12 +127,12 @@ class TestSession(bigframes.session.Session):
                 output_type,
             )
 
-            code_def = udf_def.CodeDef.from_func(func)
-            udf_definition = udf_def.PythonUdf(
+            code_def = func_specs.CodeDef.from_func(func)
+            udf_definition = func_specs.PythonUdf(
                 signature=udf_sig,
                 code=code_def,
             )
-            return function.UdfRoutine(func=func, _udf_def=udf_definition)
+            return routines.UdfRoutine(func=func, _udf_def=udf_definition)
 
         return wrapper
 

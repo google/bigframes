@@ -12,7 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from bigframes.functions import udf_def, utils
+from bigframes.functions import specs as func_specs
+from bigframes.functions import utils
 
 
 def _create_sample_cloud_run_config(
@@ -26,7 +27,7 @@ def _create_sample_cloud_run_config(
     vpc_connector=None,
     vpc_connector_egress_settings="private-ranges-only",
     cloud_build_service_account=None,
-) -> udf_def.CloudRunFunctionConfig:
+) -> func_specs.CloudRunFunctionConfig:
     if func is None:
 
         def add_one(x: int) -> int:
@@ -34,8 +35,8 @@ def _create_sample_cloud_run_config(
 
         func = add_one
     sig = utils.get_func_signature(func).to_remote_function_compatible()
-    return udf_def.CloudRunFunctionConfig(
-        code=udf_def.CodeDef.from_func(func, packages),
+    return func_specs.CloudRunFunctionConfig(
+        code=func_specs.CodeDef.from_func(func, packages),
         signature=sig,
         timeout_seconds=600,
         max_instance_count=None,
@@ -82,7 +83,7 @@ def test_remote_function_config_get_name():
         return x + 1
 
     sig = utils.get_func_signature(add_one).to_remote_function_compatible()
-    config = udf_def.RemoteFunctionConfig(
+    config = func_specs.RemoteFunctionConfig(
         endpoint="https://example.a.run.app",
         signature=sig,
         connection_id="conn_id",
@@ -99,8 +100,8 @@ def test_managed_function_config_get_name():
         return x + 1
 
     sig = utils.get_func_signature(add_one)
-    config = udf_def.ManagedFunctionConfig(
-        code=udf_def.CodeDef.from_func(add_one),
+    config = func_specs.ManagedFunctionConfig(
+        code=func_specs.CodeDef.from_func(add_one),
         signature=sig,
         max_batching_rows=None,
         container_cpu=None,
@@ -117,8 +118,8 @@ def test_code_def_stable_hash_delimits_package_requirements():
     def add_one(x: int) -> int:
         return x + 1
 
-    code_a = udf_def.CodeDef.from_func(add_one, ["ab", "c"])
-    code_b = udf_def.CodeDef.from_func(add_one, ["a", "bc"])
+    code_a = func_specs.CodeDef.from_func(add_one, ["ab", "c"])
+    code_b = func_specs.CodeDef.from_func(add_one, ["a", "bc"])
 
     hash_a = code_a.stable_hash()
     hash_b = code_b.stable_hash()
@@ -127,8 +128,8 @@ def test_code_def_stable_hash_delimits_package_requirements():
 
 
 def test_runtime_requirements_stable_hash_distinguishes_none_from_string():
-    req_none = udf_def.RuntimeRequirements(container_memory=None)
-    req_str = udf_def.RuntimeRequirements(container_memory="None")
+    req_none = func_specs.RuntimeRequirements(container_memory=None)
+    req_str = func_specs.RuntimeRequirements(container_memory="None")
 
     hash_none = req_none.stable_hash()
     hash_str = req_str.stable_hash()
@@ -180,14 +181,14 @@ def test_udf_signature_to_sql_input_signature_quotes_reserved_keywords():
 
 
 def test_udf_signature_to_sql_input_signature_escapes_adversarial_parameter_name():
-    adversarial_sig = udf_def.UdfSignature(
+    adversarial_sig = func_specs.UdfSignature(
         inputs=(
-            udf_def.UdfArg(
+            func_specs.UdfArg(
                 name="x` INT64); DROP TABLE t; --",
-                dtype=udf_def.DirectScalarType(int),
+                dtype=func_specs.DirectScalarType(int),
             ),
         ),
-        output=udf_def.DirectScalarType(int),
+        output=func_specs.DirectScalarType(int),
     )
 
     sql_sig = adversarial_sig.to_sql_input_signature()

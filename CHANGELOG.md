@@ -4,6 +4,19 @@
 
 [1]: https://pypi.org/project/bigframes/#history
 
+## [2.55.0](https://github.com/google/bigframes/compare/v2.54.0...v2.55.0) (2026-12-05)
+
+
+### Features
+
+* add na argument to StringMethods.contains ([10fb4ee](https://github.com/google/bigframes/commit/10fb4ee49c75a6978b87a50478abf902ebaf359f))
+
+
+### Bug Fixes
+
+* explicitly set nested JSON as not supported in hybrid engine ([7dfa197](https://github.com/google/bigframes/commit/7dfa1974a45f8ae02e74c8fca6130af0d463094b))
+* use the session's kms_key_name in bigquery.ml.create_model ([99d7924](https://github.com/google/bigframes/commit/99d79243204d4737f915de6b63b19d635edac5e3))
+
 ## [2.54.0](https://github.com/google/bigframes/compare/v2.53.0...v2.54.0) (2026-12-02)
 
 

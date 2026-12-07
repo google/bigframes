@@ -282,6 +282,99 @@ def test_col_str_contains_na_filter_inverted(scalars_dfs):
     assert_frame_equal(bf_filtered, pd_filtered)
 
 
+@pytest.mark.parametrize(
+    ("method", "pat"),
+    [
+        pytest.param("match", "[A-Z].*", id="match"),
+        pytest.param("fullmatch", "[A-Z].*!", id="fullmatch"),
+        pytest.param("startswith", "Hello", id="startswith"),
+        pytest.param("startswith", ("Hello", "Tag"), id="startswith_tuple"),
+        pytest.param("endswith", "!", id="endswith"),
+        pytest.param("endswith", ("!", "World"), id="endswith_tuple"),
+    ],
+)
+@pytest.mark.parametrize(
+    "na",
+    [
+        pytest.param(False, id="false"),
+        pytest.param(True, id="true"),
+        pytest.param(None, id="none"),
+        pytest.param(pd.NA, id="pd_na"),
+        pytest.param(np.nan, id="nan"),
+    ],
+)
+def test_col_str_predicate_na(scalars_dfs, method, pat, na):
+    scalars_df, scalars_pandas_df = scalars_dfs
+
+    bf_result = scalars_df.assign(
+        result=getattr(bpd.col("string_col").str, method)(pat, na=na)
+    ).to_pandas()
+    pd_result = scalars_pandas_df.assign(
+        result=getattr(pd.col("string_col").str, method)(pat, na=na)  # type: ignore
+    )
+
+    pd.testing.assert_series_equal(bf_result["result"], pd_result["result"])
+
+
+@pytest.mark.parametrize(
+    ("method", "pat"),
+    [
+        pytest.param("match", "[A-Z].*", id="match"),
+        pytest.param("fullmatch", "[A-Z].*!", id="fullmatch"),
+        pytest.param("startswith", "Hello", id="startswith"),
+        pytest.param("endswith", "!", id="endswith"),
+    ],
+)
+@pytest.mark.parametrize(
+    "pd_na",
+    [
+        pytest.param(False, id="pa_false"),
+        pytest.param(None, id="pa_null"),
+    ],
+)
+def test_col_str_predicate_na_pyarrow(scalars_dfs, method, pat, pd_na):
+    scalars_df, scalars_pandas_df = scalars_dfs
+    na = pa.scalar(pd_na)
+
+    bf_assigned = scalars_df.assign(
+        result=getattr(bpd.col("string_col").str, method)(pat, na=na)
+    ).to_pandas()
+    pd_assigned = scalars_pandas_df.assign(
+        result=getattr(pd.col("string_col").str, method)(pat, na=pd_na)  # type: ignore
+    )
+
+    pd.testing.assert_series_equal(bf_assigned["result"], pd_assigned["result"])
+
+
+@pytest.mark.parametrize(
+    ("method", "pat"),
+    [
+        pytest.param("match", "[A-Z].*", id="match"),
+        pytest.param("fullmatch", "[A-Z].*!", id="fullmatch"),
+        pytest.param("startswith", "Hello", id="startswith"),
+        pytest.param("endswith", "!", id="endswith"),
+    ],
+)
+@pytest.mark.parametrize(
+    "na",
+    [
+        pytest.param(False, id="na_false"),
+        pytest.param(True, id="na_true"),
+    ],
+)
+def test_col_str_predicate_na_filter_inverted(scalars_dfs, method, pat, na):
+    scalars_df, scalars_pandas_df = scalars_dfs
+
+    bf_filtered = scalars_df[
+        ~getattr(bpd.col("string_col").str, method)(pat, na=na)
+    ].to_pandas()
+    pd_filtered = scalars_pandas_df[
+        ~getattr(pd.col("string_col").str, method)(pat, na=na)  # type: ignore
+    ]
+
+    assert_frame_equal(bf_filtered, pd_filtered)
+
+
 def test_col_dt_accessor(scalars_dfs):
     scalars_df, scalars_pandas_df = scalars_dfs
 

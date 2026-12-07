@@ -172,16 +172,28 @@ class StringMethods(Generic[T]):
     def capitalize(self) -> T:
         return self._data._apply_unary_op(ops.capitalize_op)
 
-    def match(self, pat, case=True, flags=0) -> T:
+    def match(
+        self,
+        pat: str,
+        case: bool = True,
+        flags: int = 0,
+        na: bool | None = None,
+    ) -> T:
         # \A anchors start of entire string rather than start of any line in multiline mode
         adj_pat = rf"\A{pat}"
-        return self.contains(pat=adj_pat, case=case, flags=flags)
+        return self.contains(pat=adj_pat, case=case, flags=flags, na=na)
 
-    def fullmatch(self, pat, case=True, flags=0) -> T:
+    def fullmatch(
+        self,
+        pat: str,
+        case: bool = True,
+        flags: int = 0,
+        na: bool | None = None,
+    ) -> T:
         # \A anchors start of entire string rather than start of any line in multiline mode
         # \z likewise anchors to the end of the entire multiline string
         adj_pat = rf"\A{pat}\z"
-        return self.contains(pat=adj_pat, case=case, flags=flags)
+        return self.contains(pat=adj_pat, case=case, flags=flags, na=na)
 
     def get(self, i: int) -> T:
         return self._data._apply_unary_op(ops.GetItemOp(key=i))
@@ -285,18 +297,28 @@ class StringMethods(Generic[T]):
     def startswith(
         self,
         pat: Union[str, tuple[str, ...]],
+        na: bool | None = None,
     ) -> T:
+        na_val = _normalize_na_bool(na)
         if not isinstance(pat, tuple):
             pat = (pat,)
-        return self._data._apply_unary_op(ops.StartsWithOp(pat=pat))
+        result = self._data._apply_unary_op(ops.StartsWithOp(pat=pat))
+        if na_val is not None:
+            result = result._apply_binary_op(na_val, ops.fillna_op)
+        return result
 
     def endswith(
         self,
         pat: Union[str, tuple[str, ...]],
+        na: bool | None = None,
     ) -> T:
+        na_val = _normalize_na_bool(na)
         if not isinstance(pat, tuple):
             pat = (pat,)
-        return self._data._apply_unary_op(ops.EndsWithOp(pat=pat))
+        result = self._data._apply_unary_op(ops.EndsWithOp(pat=pat))
+        if na_val is not None:
+            result = result._apply_binary_op(na_val, ops.fillna_op)
+        return result
 
     def split(
         self,

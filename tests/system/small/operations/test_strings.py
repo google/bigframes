@@ -238,6 +238,91 @@ def test_str_endswith(scalars_dfs, pat):
     pd.testing.assert_series_equal(pd_result, bf_result, check_dtype=False)
 
 
+@pytest.mark.parametrize(
+    ("method", "pat"),
+    [
+        pytest.param("startswith", "Hel", id="startswith_str"),
+        pytest.param("startswith", ("こん", "Hel"), id="startswith_tuple"),
+        pytest.param("endswith", "Tag!", id="endswith_str"),
+        pytest.param("endswith", ("Tag!", "World!"), id="endswith_tuple"),
+    ],
+)
+@pytest.mark.parametrize(
+    "na",
+    [
+        pytest.param(False, id="false"),
+        pytest.param(True, id="true"),
+        pytest.param(None, id="none"),
+    ],
+)
+def test_str_startswith_endswith_na(scalars_dfs, method, pat, na):
+    scalars_df, scalars_pandas_df = scalars_dfs
+    col_name = "string_col"
+    bf_series: bpd.Series = scalars_df[col_name]
+    pd_series = scalars_pandas_df[col_name].astype("object")
+
+    bf_result = getattr(bf_series.str, method)(pat, na=na).to_pandas()
+    pd_result = getattr(pd_series.str, method)(pat, na=na).astype(pd.BooleanDtype())
+
+    pd.testing.assert_series_equal(pd_result, bf_result)
+
+
+@pytest.mark.parametrize(
+    ("method", "pat"),
+    [
+        pytest.param("startswith", "Hel", id="startswith"),
+        pytest.param("endswith", "Tag!", id="endswith"),
+    ],
+)
+@pytest.mark.parametrize(
+    "pd_na",
+    [
+        pytest.param(False, id="pa_false"),
+        pytest.param(True, id="pa_true"),
+        pytest.param(None, id="pa_null"),
+    ],
+)
+def test_str_startswith_endswith_na_pyarrow(scalars_dfs, method, pat, pd_na):
+    scalars_df, scalars_pandas_df = scalars_dfs
+    col_name = "string_col"
+    bf_series: bpd.Series = scalars_df[col_name]
+    pd_series = scalars_pandas_df[col_name].astype("object")
+    na = pa.scalar(pd_na)
+
+    bf_result = getattr(bf_series.str, method)(pat, na=na).to_pandas()
+    pd_result = getattr(pd_series.str, method)(pat, na=pd_na).astype(pd.BooleanDtype())
+
+    pd.testing.assert_series_equal(pd_result, bf_result)
+
+
+@pytest.mark.parametrize(
+    ("method", "pat"),
+    [
+        pytest.param("startswith", "Hel", id="startswith"),
+        pytest.param("endswith", "Tag!", id="endswith"),
+    ],
+)
+@pytest.mark.parametrize(
+    "na",
+    [
+        pytest.param(False, id="na_false"),
+        pytest.param(True, id="na_true"),
+    ],
+)
+def test_str_startswith_endswith_na_filter_inverted(scalars_dfs, method, pat, na):
+    scalars_df, scalars_pandas_df = scalars_dfs
+    col_name = "string_col"
+    bf_series: bpd.Series = scalars_df[col_name]
+    pd_series = scalars_pandas_df[col_name].astype("object")
+
+    bf_filtered = scalars_df[~getattr(bf_series.str, method)(pat, na=na)].to_pandas()
+    pd_filtered = scalars_pandas_df[
+        ~getattr(pd_series.str, method)(pat, na=na).astype(pd.BooleanDtype())
+    ]
+
+    assert_frame_equal(pd_filtered, bf_filtered)
+
+
 def test_len(scalars_dfs):
     scalars_df, scalars_pandas_df = scalars_dfs
     col_name = "string_col"
@@ -622,6 +707,106 @@ def test_str_fullmatch(scalars_dfs):
         pd_result,
         bf_result,
     )
+
+
+@pytest.mark.parametrize(
+    ("method", "pat"),
+    [
+        pytest.param("match", "[A-Z].*", id="match"),
+        pytest.param("fullmatch", "[A-Z].*!", id="fullmatch"),
+    ],
+)
+@pytest.mark.parametrize(
+    "na",
+    [
+        pytest.param(False, id="false"),
+        pytest.param(True, id="true"),
+        pytest.param(None, id="none"),
+    ],
+)
+def test_str_match_fullmatch_na(scalars_dfs, method, pat, na):
+    scalars_df, scalars_pandas_df = scalars_dfs
+    col_name = "string_col"
+    bf_series: bpd.Series = scalars_df[col_name]
+
+    bf_result = getattr(bf_series.str, method)(pat, na=na).to_pandas()
+    pd_result = getattr(scalars_pandas_df[col_name].str, method)(pat, na=na)
+
+    pd.testing.assert_series_equal(pd_result, bf_result)
+
+
+@pytest.mark.parametrize(
+    ("method", "pat"),
+    [
+        pytest.param("match", "[A-Z].*", id="match"),
+        pytest.param("fullmatch", "[A-Z].*!", id="fullmatch"),
+    ],
+)
+@pytest.mark.parametrize(
+    "pd_na",
+    [
+        pytest.param(False, id="pa_false"),
+        pytest.param(True, id="pa_true"),
+        pytest.param(None, id="pa_null"),
+    ],
+)
+def test_str_match_fullmatch_na_pyarrow(scalars_dfs, method, pat, pd_na):
+    scalars_df, scalars_pandas_df = scalars_dfs
+    col_name = "string_col"
+    bf_series: bpd.Series = scalars_df[col_name]
+    na = pa.scalar(pd_na)
+
+    bf_result = getattr(bf_series.str, method)(pat, na=na).to_pandas()
+    pd_result = getattr(scalars_pandas_df[col_name].str, method)(pat, na=pd_na)
+
+    pd.testing.assert_series_equal(pd_result, bf_result)
+
+
+@pytest.mark.parametrize(
+    ("method", "pat"),
+    [
+        pytest.param("match", "hello", id="match_case_false"),
+        pytest.param("fullmatch", "hello, world!", id="fullmatch_case_false"),
+    ],
+)
+def test_str_match_fullmatch_na_case_false(scalars_dfs, method, pat):
+    scalars_df, scalars_pandas_df = scalars_dfs
+    col_name = "string_col"
+    bf_series: bpd.Series = scalars_df[col_name]
+
+    bf_result = getattr(bf_series.str, method)(pat, case=False, na=False).to_pandas()
+    pd_result = getattr(scalars_pandas_df[col_name].str, method)(
+        pat, case=False, na=False
+    )
+
+    pd.testing.assert_series_equal(pd_result, bf_result)
+
+
+@pytest.mark.parametrize(
+    ("method", "pat"),
+    [
+        pytest.param("match", "[A-Z].*", id="match"),
+        pytest.param("fullmatch", "[A-Z].*!", id="fullmatch"),
+    ],
+)
+@pytest.mark.parametrize(
+    "na",
+    [
+        pytest.param(False, id="na_false"),
+        pytest.param(True, id="na_true"),
+    ],
+)
+def test_str_match_fullmatch_na_filter_inverted(scalars_dfs, method, pat, na):
+    scalars_df, scalars_pandas_df = scalars_dfs
+    col_name = "string_col"
+    bf_series: bpd.Series = scalars_df[col_name]
+
+    bf_filtered = scalars_df[~getattr(bf_series.str, method)(pat, na=na)].to_pandas()
+    pd_filtered = scalars_pandas_df[
+        ~getattr(scalars_pandas_df[col_name].str, method)(pat, na=na)
+    ]
+
+    assert_frame_equal(pd_filtered, bf_filtered)
 
 
 def test_str_get(scalars_dfs):

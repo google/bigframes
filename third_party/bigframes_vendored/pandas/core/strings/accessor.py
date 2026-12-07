@@ -888,6 +888,7 @@ class StringMethods:
     def startswith(
         self,
         pat: typing.Union[str, tuple[str, ...]],
+        na: bool | None = None,
     ):
         """
         Test if the start of each string element matches a pattern.
@@ -918,10 +919,23 @@ class StringMethods:
             3     <NA>
             dtype: boolean
 
+        Specifying ``na`` to fill missing values.
+
+            >>> s.str.startswith('b', na=False)
+            0     True
+            1    False
+            2    False
+            3    False
+            dtype: boolean
+
         Args:
             pat (str, tuple[str, ...]):
                 Character sequence or tuple of strings. Regular expressions are not
                 accepted.
+            na (bool or None, default None):
+                Fill value for missing values. Only ``True``, ``False``, and
+                null values (``None``, ``pd.NA``, ``np.nan``, ``pa.scalar(None)``)
+                are supported.
 
         Returns:
             bigframes.series.Series: A Series of booleans indicating whether the given
@@ -932,6 +946,7 @@ class StringMethods:
     def endswith(
         self,
         pat: typing.Union[str, tuple[str, ...]],
+        na: bool | None = None,
     ):
         """
         Test if the end of each string element matches a pattern.
@@ -962,10 +977,23 @@ class StringMethods:
             3     <NA>
             dtype: boolean
 
+        Specifying ``na`` to fill missing values.
+
+            >>> s.str.endswith('t', na=False)
+            0     True
+            1    False
+            2    False
+            3    False
+            dtype: boolean
+
         Args:
             pat (str, tuple[str, ...]):
                 Character sequence or tuple of strings. Regular expressions are not
                 accepted.
+            na (bool or None, default None):
+                Fill value for missing values. Only ``True``, ``False``, and
+                null values (``None``, ``pd.NA``, ``np.nan``, ``pa.scalar(None)``)
+                are supported.
 
         Returns:
             bigframes.series.Series: A Series of booleans indicating whether the given
@@ -1019,7 +1047,13 @@ class StringMethods:
         """
         raise NotImplementedError(constants.ABSTRACT_METHOD_ERROR_MESSAGE)
 
-    def match(self, pat: str, case: bool = True, flags: int = 0):
+    def match(
+        self,
+        pat: str,
+        case: bool = True,
+        flags: int = 0,
+        na: bool | None = None,
+    ):
         """
         Determine if each string starts with a match of a regular expression.
 
@@ -1034,6 +1068,16 @@ class StringMethods:
             2   False
             dtype: boolean
 
+        Specifying ``na`` to fill missing values.
+
+            >>> ser = bpd.Series(["horse", "eagle", "donkey", None])
+            >>> ser.str.match("e", na=False)
+            0    False
+            1     True
+            2    False
+            3    False
+            dtype: boolean
+
         Args:
             pat (str):
                 Character sequence or regular expression.
@@ -1041,13 +1085,23 @@ class StringMethods:
                 If True, case sensitive.
             flags (int, default 0):
                 Regex module flags, e.g. re.IGNORECASE.
+            na (bool or None, default None):
+                Fill value for missing values. Only ``True``, ``False``, and
+                null values (``None``, ``pd.NA``, ``np.nan``, ``pa.scalar(None)``)
+                are supported.
 
         Returns:
             bigframes.series.Series: Series of boolean values
         """
         raise NotImplementedError(constants.ABSTRACT_METHOD_ERROR_MESSAGE)
 
-    def fullmatch(self, pat: str, case: bool = True, flags: int = 0):
+    def fullmatch(
+        self,
+        pat: str,
+        case: bool = True,
+        flags: int = 0,
+        na: bool | None = None,
+    ):
         """
         Determine if each string entirely matches a regular expression.
 
@@ -1062,6 +1116,16 @@ class StringMethods:
             2     True
             dtype: boolean
 
+        Specifying ``na`` to fill missing values.
+
+            >>> ser = bpd.Series(["cat", "duck", "dove", None])
+            >>> ser.str.fullmatch(r'd.+', na=False)
+            0    False
+            1     True
+            2     True
+            3    False
+            dtype: boolean
+
         Args:
             pat (str):
                 Character sequence or regular expression.
@@ -1069,6 +1133,10 @@ class StringMethods:
                 If True, case sensitive.
             flags (int, default 0):
                 Regex module flags, e.g. re.IGNORECASE.
+            na (bool or None, default None):
+                Fill value for missing values. Only ``True``, ``False``, and
+                null values (``None``, ``pd.NA``, ``np.nan``, ``pa.scalar(None)``)
+                are supported.
 
         Returns:
             bigframes.series.Series: Series of boolean values

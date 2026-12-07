@@ -199,6 +199,53 @@ def test_create_model_remote_model_warns_and_omits_kms_key_name(
     assert "kms_key_name" not in generated_sql
 
 
+@pytest.mark.parametrize(
+    "option_name",
+    [
+        pytest.param("model_type", id="lowercase"),
+        pytest.param("MODEL_TYPE", id="uppercase"),
+    ],
+)
+@mock.patch("bigframes.bigquery._operations.ml._get_model_metadata")
+def test_create_model_with_model_type_and_connection_adds_kms_key_name(
+    _get_model_metadata_mock, mock_session, option_name
+):
+    mock_session._bq_kms_key_name = KMS_KEY_NAME
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        ml_ops.create_model(
+            "model_name",
+            connection_name="test-project.us.test-conn",
+            options={option_name: "LINEAR_REG"},
+            training_data="SELECT 1",
+            session=mock_session,
+        )
+
+    generated_sql = mock_session._start_query_ml_ddl.call_args[0][0]
+    assert f"kms_key_name = '{KMS_KEY_NAME}'" in generated_sql
+
+
+@mock.patch("bigframes.bigquery._operations.ml._get_model_metadata")
+def test_create_model_warm_start_without_model_type_adds_kms_key_name(
+    _get_model_metadata_mock, mock_session
+):
+    mock_session._bq_kms_key_name = KMS_KEY_NAME
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        ml_ops.create_model(
+            "model_name",
+            replace=True,
+            options={"warm_start": True},
+            training_data="SELECT 1",
+            session=mock_session,
+        )
+
+    generated_sql = mock_session._start_query_ml_ddl.call_args[0][0]
+    assert f"kms_key_name = '{KMS_KEY_NAME}'" in generated_sql
+
+
 @mock.patch("bigframes.bigquery._operations.ml._get_model_metadata")
 def test_create_model_remote_model_no_warning_when_kms_key_unset(
     _get_model_metadata_mock, mock_session

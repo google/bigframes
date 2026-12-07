@@ -379,9 +379,9 @@ class BigQueryOptions:
 
         BigQuery ML doesn't support customer-managed encryption keys for
         remote models, such as those created by ``bigframes.ml.llm``,
-        ``bigframes.ml.remote``, or ``bigframes.bigquery.ml.create_model``
-        with a ``connection_name``, so those models are created without
-        this key. For more information, see https://cloud.google.com/bigquery/docs/customer-managed-encryption#limitations
+        ``bigframes.ml.remote``, or ``bigframes.bigquery.ml.create_model``,
+        so those models are created without this key. For more information,
+        see https://cloud.google.com/bigquery/docs/customer-managed-encryption#limitations
 
         **Examples:**
 

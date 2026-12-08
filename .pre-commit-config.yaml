@@ -51,6 +51,7 @@ repos:
           - anywidget>=0.9.21
           - atpublic>=5.1,<6
           - bleach>=6.4.0
+          - certifi>=2026.10.18
           - db-dtypes>=1.9.0
           - freezegun>=1.5.5
           - fsspec>=2023.3.0
@@ -66,9 +67,11 @@ repos:
           - google-crc32c>=1.8.0,<2.0.0
           - grpc-google-iam-v1>=0.14.6
           - humanize>=4.6.0
-          - jinja2
+          - idna>=3.15
+          - jinja2>=3.1.6
           - jupyter-core>=5.8.1
           - matplotlib>=3.7.1
+          - mistune>=3.3.4
           - mock
           - nbconvert>=7.17.2
           - numpy>=1.24.1
@@ -80,6 +83,8 @@ repos:
           - pillow>=13.0.0
           - pluggy
           - polars>=1.21.0,<2.0.0
+          - pyasn1>=0.6.5
+          - pygments>=2.20.0
           - pytest-cov
           - pytest-retry
           - pytest-snapshot>=0.9.0

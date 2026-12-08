@@ -1,4 +1,5 @@
 # Please keep these in sync with the minimum versions in setup.py
+certifi==2026.10.18
 cloudpickle==2.1.0
 fsspec==2023.3.0
 gcsfs==2023.3.0
@@ -13,12 +14,15 @@ google-cloud-iam==2.18.2
 google-cloud-resource-manager==1.19.0
 google-cloud-storage==2.19.0
 grpc-google-iam-v1==0.14.6
+idna==3.15
 numpy==1.24.1
 pandas==1.5.3
 pandas-gbq==0.26.1
 pillow==13.0.0
 pyarrow==23.0.1
+pyasn1==0.6.5
 pydata-google-auth==1.9.1
+pygments==2.20.0
 requests==2.34.2
 scikit-learn==1.8.0
 setuptools==84.1.0
@@ -39,7 +43,9 @@ rich==13.9.4
 # For anywidget mode
 anywidget==0.9.21
 bleach==6.4.0
+jinja2==3.1.6
 jupyter-core==5.8.1
+mistune==3.3.4
 nbconvert==7.17.2
 traitlets==5.3.0
 # constrained dependencies to give pip a helping hand
@@ -51,7 +57,6 @@ async-timeout==5.0.1
 attrs==25.4.0
 beautifulsoup4==4.15.0
 cachetools==5.5.2
-certifi==2026.1.4
 cffi==2.1.1
 charset-normalizer==2.0.12
 click==8.3.1
@@ -81,13 +86,11 @@ google-resumable-media==2.8.0
 googleapis-common-protos==1.72.0
 grpcio==1.74.0
 grpcio-status==1.62.3
-idna==3.20
 iniconfig==2.3.1
 ipython==8.21.0
 ipython-genutils==0.2.0
 ipywidgets==8.1.8
 jedi==0.19.2
-jinja2==3.1.6
 joblib==1.5.3
 jsonschema==4.26.0
 jsonschema-specifications==2025.9.1
@@ -99,7 +102,6 @@ markdown-it-py==4.2.0
 markupsafe==3.0.4
 matplotlib-inline==0.2.1
 mdurl==0.1.2
-mistune==3.4.0
 mock==5.2.0
 multidict==6.7.1
 nbclient==0.7.4
@@ -121,10 +123,8 @@ protobuf==6.33.5
 psygnal==0.15.1
 ptyprocess==0.7.0
 pure_eval==0.2.3
-pyasn1==0.6.5
 pyasn1_modules==0.4.2
 pycparser==3.0
-Pygments==2.21.0
 pyogrio==0.13.0
 pyparsing==3.3.2
 pyproj==3.7.1

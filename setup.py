@@ -34,6 +34,7 @@ description = (
 release_status = "Development Status :: 5 - Production/Stable"
 dependencies = [
     # please keep these in sync with the minimum versions in testing/constraints-3.11.txt
+    "certifi >=2026.10.18",
     "cloudpickle >= 2.1.0",
     "fsspec >=2023.3.0",
     "gcsfs >=2023.3.0, !=2025.5.0, !=2026.2.0, !=2026.3.0",
@@ -48,12 +49,15 @@ dependencies = [
     "google-cloud-storage >=2.19.0",
     "google-crc32c >=1.8.0,<2.0.0",
     "grpc-google-iam-v1 >= 0.14.6",
+    "idna >=3.15",
     "numpy >=1.24.1",
     "pandas >=1.5.3",
     "pandas-gbq >=0.26.1",
     "pillow >=13.0.0",
     "pyarrow >=23.0.1",
+    "pyasn1 >=0.6.5",
     "pydata-google-auth >=1.9.1",
+    "pygments >=2.20.0",
     "requests >=2.34.2",
     "setuptools >=84.1.0",
     "shapely >=2.0.0",
@@ -98,7 +102,9 @@ extras = {
     "anywidget": [
         "anywidget>=0.9.21",
         "bleach>=6.4.0",
+        "jinja2>=3.1.6",
         "jupyter-core>=5.8.1",
+        "mistune>=3.3.4",
         "nbconvert>=7.17.2",
         "traitlets>=5.3.0",
     ],

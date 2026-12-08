@@ -18,6 +18,7 @@ import logging
 import os
 import secrets
 import shutil
+import sys
 import tempfile
 import types
 from typing import cast
@@ -29,8 +30,8 @@ from google.cloud import functions_v2
 
 import bigframes.formatting_helpers as bf_formatting
 from bigframes.functions import function_template as bff_template
+from bigframes.functions import package_requirements
 from bigframes.functions import specs as func_specs
-from bigframes.functions import utils
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +58,11 @@ _VPC_EGRESS_SETTINGS_MAP = types.MappingProxyType(
 _DEPLOY_NONCE_LABEL_KEY = "bigframes-deploy-nonce"
 
 
+def _get_python_runtime_version() -> str:
+    """Return the Cloud Run Functions Python runtime string (e.g., ``python311``)."""
+    return f"python{sys.version_info.major}{sys.version_info.minor}"
+
+
 def _get_cloud_function_uri(function: functions_v2.Function | None) -> str:
     """Safely extract the HTTP URI from a Cloud Function proto."""
     if function is None or function.service_config is None:
@@ -77,7 +83,7 @@ def _generate_cloud_function_code(
 ) -> str:
     """Generate the cloud function code for a given user defined function."""
     if code_def.package_requirements:
-        utils._validate_package_requirements(code_def.package_requirements)
+        package_requirements.validate(code_def.package_requirements)
         requirements_txt = os.path.join(directory, "requirements.txt")
         with open(requirements_txt, "w") as f:
             f.write("\n".join(code_def.package_requirements))
@@ -129,7 +135,7 @@ class CloudFunctionClient:
         config: func_specs.CloudRunFunctionConfig,
     ) -> bool:
         """Verify runtime and build-time fields on an existing BuildConfig."""
-        if build_config.runtime != utils.get_python_version(is_compat=True):
+        if build_config.runtime != _get_python_runtime_version():
             return False
         if config.docker_repository is not None:
             if build_config.docker_repository != config.docker_repository:
@@ -308,7 +314,7 @@ class CloudFunctionClient:
         # when pickle (internally used by cloudpickle) guarantees that:
         # https://docs.python.org/3/library/pickle.html#:~:text=The%20pickle%20serialization%20format%20is,unique%20breaking%20change%20language%20boundary.
         build_config = functions_v2.BuildConfig()
-        build_config.runtime = utils.get_python_version(is_compat=True)
+        build_config.runtime = _get_python_runtime_version()
         build_config.entry_point = entry_point
         build_config.source = functions_v2.Source()
         build_config.source.storage_source = functions_v2.StorageSource()

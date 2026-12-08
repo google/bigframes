@@ -21,7 +21,8 @@ import string
 import threading
 import time
 import warnings
-from typing import TYPE_CHECKING, Literal, Sequence, cast
+from collections.abc import Sequence
+from typing import TYPE_CHECKING, Literal, cast
 
 import google.api_core.exceptions
 from google.cloud import bigquery, functions_v2
@@ -33,8 +34,8 @@ from bigframes.functions import (
     bigquery_routine_client,
     cloud_function_client,
     constants,
+    package_requirements,
     routines,
-    utils,
 )
 from bigframes.functions import specs as func_specs
 
@@ -55,6 +56,21 @@ _VpcEgressSetting = Literal["all", "private-ranges-only", "unspecified"]
 logger = logging.getLogger(__name__)
 
 
+def gcf_location_from_bq_location(bq_location: str) -> str:
+    """Get the cloud functions region that corresponds to a BQ location."""
+    bq_location = bq_location.lower()
+
+    # BigQuery has multi region but cloud functions does not.
+    # Any region in the multi region that supports cloud functions should work
+    # https://cloud.google.com/functions/docs/locations
+    if bq_location == "us":
+        return "us-central1"
+    elif bq_location == "eu":
+        return "europe-west1"
+
+    return bq_location
+
+
 def _validate_common_options(
     *,
     name: str | None,
@@ -63,7 +79,7 @@ def _validate_common_options(
     if name is not None:
         bigquery_routine_client._validate_routine_name(name)
     if packages is not None:
-        utils._validate_package_requirements(packages)
+        package_requirements.validate(packages)
 
 
 def _resolve_callable_signature(
@@ -79,7 +95,7 @@ def _resolve_callable_signature(
             TypeError, f"func must be a callable, got {func}"
         )
 
-    udf_sig = utils.get_func_signature(func, input_types, output_type)
+    udf_sig = func_specs.UdfSignature.from_func(func, input_types, output_type)
     if remote_function_compatible:
         return udf_sig.to_remote_function_compatible()
     return udf_sig
@@ -133,7 +149,7 @@ def _build_cloud_run_function_config(
     cloud_build_service_account: str | None,
 ) -> func_specs.CloudRunFunctionConfig:
     """Compute Cloud Run sizing defaults and build a ``CloudRunFunctionConfig``."""
-    full_package_requirements = utils.get_updated_package_requirements(
+    full_package_requirements = package_requirements.resolve(
         packages or [], udf_sig.is_row_processor
     )
     memory_mib = cloud_function_memory_mib or _DEFAULT_FUNCTION_MEMORY_MIB
@@ -210,7 +226,7 @@ class FunctionSession:
         )
         self._cloud_function_client = cloud_function_client.CloudFunctionClient(
             gcp_project_id=gcp_project_id,
-            cf_location=utils.gcf_location_from_bq_location(location),
+            cf_location=gcf_location_from_bq_location(location),
             cloud_functions_client=cloud_functions_client,
         )
         self._dataset_manager: anonymous_dataset.AnonymousDatasetManager = (
@@ -715,7 +731,7 @@ def clean_up_by_session_id(
 
     # Now clean up the cloud functions.
     bq_location = bqclient.get_dataset(dataset).location
-    gcf_location = utils.gcf_location_from_bq_location(bq_location)
+    gcf_location = gcf_location_from_bq_location(bq_location)
     parent_path = gcfclient.common_location_path(
         project=dataset.project, location=gcf_location
     )

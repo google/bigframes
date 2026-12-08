@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import types
 import unittest.mock as mock
 
 import bigframes_vendored.sqlglot as sg
@@ -21,7 +22,6 @@ from google.cloud import bigquery
 from bigframes.functions import (
     bigquery_routine_client,
     function_template,
-    utils,
 )
 from bigframes.functions import specs as func_specs
 
@@ -52,7 +52,7 @@ def test_provision_bq_managed_function_validates_routine_name(client):
     def add_one(x: int) -> int:
         return x + 1
 
-    sig = utils.get_func_signature(add_one)
+    sig = func_specs.UdfSignature.from_func(add_one)
     config = func_specs.ManagedFunctionConfig(
         code=func_specs.CodeDef.from_func(add_one),
         signature=sig,
@@ -79,7 +79,7 @@ def test_provision_bq_managed_function_escapes_identifiers_options_and_code(clie
         '''Triple single-quote docstring with \' and \\ and __UDF_PLACE_HOLDER__.'''  # fmt: skip
         return x + "'''" + """double triple""" + r"\n"
 
-    sig = utils.get_func_signature(fn_with_triple_quotes)
+    sig = func_specs.UdfSignature.from_func(fn_with_triple_quotes)
     config = func_specs.ManagedFunctionConfig(
         code=func_specs.CodeDef.from_func(
             fn_with_triple_quotes, package_requirements=["tabulate>=0.9"]
@@ -124,7 +124,7 @@ def test_create_bq_remote_function_escapes_identifiers_and_options(client):
     def add_one(x: int) -> int:
         return x + 1
 
-    sig = utils.get_func_signature(add_one).to_remote_function_compatible()
+    sig = func_specs.UdfSignature.from_func(add_one).to_remote_function_compatible()
     rf_config = func_specs.RemoteFunctionConfig(
         endpoint="https://example.a.run.app/path?q='quoted'",
         signature=sig,
@@ -161,7 +161,7 @@ def test_create_bq_remote_function_validates_routine_name_before_creating_connec
     def add_one(x: int) -> int:
         return x + 1
 
-    sig = utils.get_func_signature(add_one).to_remote_function_compatible()
+    sig = func_specs.UdfSignature.from_func(add_one).to_remote_function_compatible()
     rf_config = func_specs.RemoteFunctionConfig(
         endpoint="https://example.a.run.app",
         signature=sig,
@@ -179,3 +179,12 @@ def test_create_bq_remote_function_validates_routine_name_before_creating_connec
         )
 
     mock_bq_connection_manager.create_bq_connection.assert_not_called()
+
+
+def test_get_python_runtime_version():
+    fake_version = types.SimpleNamespace(major=3, minor=11)
+
+    with mock.patch.object(bigquery_routine_client.sys, "version_info", fake_version):
+        actual = bigquery_routine_client._get_python_runtime_version()
+
+    assert actual == "python-3.11"

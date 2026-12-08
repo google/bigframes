@@ -21,6 +21,7 @@ import pytest
 
 import bigframes.dtypes
 import bigframes.functions.function_template as bff_template
+from bigframes.functions import specs as func_specs
 
 HELLO_WORLD_BASE64_BYTES = b"SGVsbG8sIFdvcmxkIQ=="
 HELLO_WORLD_BASE64_STR = "SGVsbG8sIFdvcmxkIQ=="
@@ -191,3 +192,55 @@ def test_get_pd_series_converter_dtypes():
     assert str(bigframes.dtypes.FLOAT_DTYPE) == "Float64"
     assert str(bigframes.dtypes.INT_DTYPE) == "Int64"
     assert str(bigframes.dtypes.STRING_DTYPE) == "string"
+
+
+def test_generate_managed_function_code_from_source():
+    def add_one(x: int) -> int:
+        return x + 1
+
+    code_def = func_specs.CodeDef.from_func(add_one, package_requirements=["b", "a"])
+    sig = func_specs.UdfSignature.from_func(add_one)
+
+    generated = bff_template.generate_managed_function_code(
+        code_def, sig, capture_references=False
+    )
+
+    assert generated.startswith('# Packages: ["a", "b"]\n')
+    assert "from __future__ import annotations" not in generated
+    assert "def add_one(x: int) -> int:" in generated
+    assert "def bigframes_handler(*args):\n    return add_one(*args)" in generated
+
+
+def test_generate_managed_function_code_with_capture_references():
+    def add_one(x: int) -> int:
+        return x + 1
+
+    code_def = func_specs.CodeDef.from_func(add_one)
+    sig = func_specs.UdfSignature.from_func(add_one)
+
+    generated = bff_template.generate_managed_function_code(
+        code_def, sig, capture_references=True
+    )
+
+    assert "import cloudpickle" in generated
+    assert "unpickled_udf = cloudpickle.loads(" in generated
+    assert "def bigframes_handler(*args):\n    return unpickled_udf(*args)" in generated
+
+
+def test_generate_managed_function_code_for_row_processor():
+    def score_row(row: pd.Series, scale: int) -> int:
+        return int(row.iloc[0]) * scale
+
+    code_def = func_specs.CodeDef.from_func(score_row)
+    sig = func_specs.UdfSignature.from_func(score_row)
+
+    generated = bff_template.generate_managed_function_code(
+        code_def, sig, capture_references=False
+    )
+
+    assert "from __future__ import annotations" in generated
+    assert "def get_pd_series(" in generated
+    assert (
+        "def bigframes_handler(str_arg, scale):\n"
+        "    return score_row(get_pd_series(str_arg), scale)" in generated
+    )

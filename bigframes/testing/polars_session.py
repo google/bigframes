@@ -26,7 +26,7 @@ import bigframes.dataframe
 import bigframes.session.execution_spec
 import bigframes.session.executor
 import bigframes.session.metrics
-from bigframes.functions import routines, utils
+from bigframes.functions import routines
 from bigframes.functions import specs as func_specs
 
 
@@ -121,7 +121,7 @@ class TestSession(bigframes.session.Session):
         **kwargs,
     ):
         def wrapper(func):
-            udf_sig = utils.get_func_signature(
+            udf_sig = func_specs.UdfSignature.from_func(
                 func,
                 input_types,
                 output_type,

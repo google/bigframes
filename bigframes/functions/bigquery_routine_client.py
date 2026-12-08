@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import logging
 import re
+import sys
 import textwrap
 from typing import TYPE_CHECKING, Any
 
@@ -25,8 +26,8 @@ from google.cloud import bigquery
 import bigframes.formatting_helpers as bf_formatting
 from bigframes import clients
 from bigframes.functions import function_template as bff_template
+from bigframes.functions import package_requirements
 from bigframes.functions import specs as func_specs
-from bigframes.functions import utils
 
 if TYPE_CHECKING:
     # Avoid circular import
@@ -36,6 +37,11 @@ logger = logging.getLogger(__name__)
 
 # BQ managed functions (@udf) currently only support Python 3.11.
 _MANAGED_FUNC_PYTHON_VERSION = "python-3.11"
+
+
+def _get_python_runtime_version() -> str:
+    """Return the BigQuery managed function Python runtime string (e.g., ``python-3.11``)."""
+    return f"python-{sys.version_info.major}.{sys.version_info.minor}"
 
 
 def _validate_routine_name(name: str) -> None:
@@ -77,7 +83,7 @@ def _build_managed_function_options(
 
     # Augment user package requirements with any internal package
     # requirements.
-    packages = utils.get_updated_package_requirements(
+    packages = package_requirements.resolve(
         config.code.package_requirements or [],
         config.signature.is_row_processor,
         config.capture_references,
@@ -266,15 +272,13 @@ class BigQueryRoutineClient:
 
         # TODO(b/406283812): Expose the capability to pass down
         # capture_references=True in the public udf API.
-        if (
-            config.capture_references
-            and (python_version := utils.get_python_version())
-            != _MANAGED_FUNC_PYTHON_VERSION
-        ):
-            raise bf_formatting.create_exception_with_feedback_link(
-                NotImplementedError,
-                f"Capturing references for udf is currently supported only in Python version {_MANAGED_FUNC_PYTHON_VERSION}, you are running {python_version}.",
-            )
+        if config.capture_references:
+            python_version = _get_python_runtime_version()
+            if python_version != _MANAGED_FUNC_PYTHON_VERSION:
+                raise bf_formatting.create_exception_with_feedback_link(
+                    NotImplementedError,
+                    f"Capturing references for udf is currently supported only in Python version {_MANAGED_FUNC_PYTHON_VERSION}, you are running {python_version}.",
+                )
 
         create_function_ddl = self._compile_managed_function_ddl(routine_ref, config)
         self._ensure_dataset_exists(

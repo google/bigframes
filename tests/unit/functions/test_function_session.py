@@ -14,6 +14,7 @@
 
 import random
 import unittest.mock as mock
+from collections.abc import Iterator
 
 import bigframes_vendored.sqlglot.expressions as sge
 import google.api_core.exceptions
@@ -27,7 +28,6 @@ from bigframes.functions import (
     bigquery_routine_client,
     cloud_function_client,
     function_session,
-    utils,
 )
 from bigframes.functions import specs as func_specs
 from bigframes.testing import mocks
@@ -54,12 +54,15 @@ def mock_cf_client() -> mock.MagicMock:
 @pytest.fixture
 def func_session(
     mock_bq_client: mock.MagicMock, mock_cf_client: mock.MagicMock
-) -> function_session.FunctionSession:
+) -> Iterator[function_session.FunctionSession]:
     session = mocks.create_bigquery_session()
     mock_bq_client.bq_client = session.bqclient
     session._function_session._bq_routine_client = mock_bq_client
     session._function_session._cloud_function_client = mock_cf_client
-    return session._function_session
+    # Yield so the parent Session stays alive for the test's lifetime; otherwise
+    # cyclic GC can invoke Session.__del__ -> clean_up() mid-test and clear
+    # _temp_cloud_functions.
+    yield session._function_session
 
 
 def test_missing_input_types(func_session):
@@ -261,24 +264,6 @@ def test_remote_function_reuse_true_passes_expected_config(
     mock_cf_client.create_cloud_function.assert_not_called()
 
 
-def test_sqlglot_remote_function_op_escapes_routine_ref():
-    def add_one(x: int) -> int:
-        return x + 1
-
-    sig = utils.get_func_signature(add_one)
-    routine_ref = bigquery.DatasetReference(
-        "my-proj", "ds` ; DROP TABLE t; --"
-    ).routine("fn")
-    op = ops.RemoteFunctionOp(
-        function_def=func_specs.BigqueryUdf(routine_ref=routine_ref, signature=sig)
-    )
-
-    fn_name = generic_ops._get_remote_function_name(op)
-    compiled = sg_sql.to_sql(sge.func(fn_name, sg_sql.literal(1)))
-
-    assert compiled == r"`my-proj`.`ds\` ; DROP TABLE t; --`.`fn`(1)"
-
-
 @pytest.mark.parametrize(
     "bad_packages",
     [
@@ -419,3 +404,35 @@ def test_resolve_callable_signature_virtualizes_list_output_for_remote_function(
 
     assert isinstance(managed_sig.output, func_specs.DirectScalarType)
     assert isinstance(remote_sig.output, func_specs.VirtualListTypeV1)
+
+
+@pytest.mark.parametrize(
+    ("input_location", "expected_cf_region"),
+    [
+        ("us", "us-central1"),
+        ("eu", "europe-west1"),
+        ("US-east4", "us-east4"),
+    ],
+)
+def test_gcf_location_from_bq_location(input_location, expected_cf_region):
+    gcf_location = function_session.gcf_location_from_bq_location(input_location)
+
+    assert gcf_location == expected_cf_region
+
+
+def test_sqlglot_remote_function_op_escapes_routine_ref():
+    def add_one(x: int) -> int:
+        return x + 1
+
+    sig = func_specs.UdfSignature.from_func(add_one)
+    routine_ref = bigquery.DatasetReference(
+        "my-proj", "ds` ; DROP TABLE t; --"
+    ).routine("fn")
+    op = ops.RemoteFunctionOp(
+        function_def=func_specs.BigqueryUdf(routine_ref=routine_ref, signature=sig)
+    )
+
+    fn_name = generic_ops._get_remote_function_name(op)
+    compiled = sg_sql.to_sql(sge.func(fn_name, sg_sql.literal(1)))
+
+    assert compiled == r"`my-proj`.`ds\` ; DROP TABLE t; --`.`fn`(1)"

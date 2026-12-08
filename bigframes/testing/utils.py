@@ -28,10 +28,10 @@ import pytest
 from google.cloud import bigquery, functions_v2
 from google.cloud.functions_v2.types import functions
 
-import bigframes.functions.utils as bff_utils
 import bigframes.pandas as bpd
 from bigframes import operations as ops
 from bigframes.core import expression as ex
+from bigframes.functions import function_session
 
 ML_REGRESSION_METRICS = [
     "mean_absolute_error",
@@ -441,7 +441,7 @@ def get_cloud_functions(
         "Either 'name' or 'name_prefix' can be passed but not both."
     )
 
-    location = bff_utils.gcf_location_from_bq_location(location)
+    location = function_session.gcf_location_from_bq_location(location)
     parent = f"projects/{project}/locations/{location}"
     request = functions_v2.ListFunctionsRequest(parent=parent)
     page_result = functions_client.list_functions(request=request)

@@ -12,13 +12,14 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import types
 import unittest.mock as mock
 
 import google.api_core.exceptions
 import pytest
 from google.cloud import functions_v2
 
-from bigframes.functions import cloud_function_client, utils
+from bigframes.functions import cloud_function_client
 from bigframes.functions import specs as func_specs
 
 _UPLOAD_URL_RESPONSE = functions_v2.GenerateUploadUrlResponse(
@@ -46,7 +47,7 @@ def _create_sample_cloud_run_config(
             return x + 1
 
         func = add_one
-    sig = utils.get_func_signature(func).to_remote_function_compatible()
+    sig = func_specs.UdfSignature.from_func(func).to_remote_function_compatible()
     return func_specs.CloudRunFunctionConfig(
         code=func_specs.CodeDef.from_func(func, packages),
         signature=sig,
@@ -83,7 +84,9 @@ def _create_matching_gcf_resource(
 ) -> functions_v2.Function:
     func = functions_v2.Function()
     func.build_config = functions_v2.BuildConfig()
-    func.build_config.runtime = runtime or utils.get_python_version(is_compat=True)
+    func.build_config.runtime = (
+        runtime or cloud_function_client._get_python_runtime_version()
+    )
     if docker_repository is not None:
         func.build_config.docker_repository = docker_repository
     elif config.docker_repository is not None:
@@ -461,7 +464,7 @@ def test_generate_cloud_function_code_validates_package_requirements(tmp_path):
     def add_one(x: int) -> int:
         return x + 1
 
-    sig = utils.get_func_signature(add_one).to_remote_function_compatible()
+    sig = func_specs.UdfSignature.from_func(add_one).to_remote_function_compatible()
     code_def = func_specs.CodeDef.from_func(
         add_one, package_requirements=["--extra-index-url https://example.com"]
     )
@@ -470,3 +473,12 @@ def test_generate_cloud_function_code_validates_package_requirements(tmp_path):
         cloud_function_client._generate_cloud_function_code(
             code_def, str(tmp_path), udf_signature=sig
         )
+
+
+def test_get_python_runtime_version():
+    fake_version = types.SimpleNamespace(major=3, minor=11)
+
+    with mock.patch.object(cloud_function_client.sys, "version_info", fake_version):
+        actual = cloud_function_client._get_python_runtime_version()
+
+    assert actual == "python311"

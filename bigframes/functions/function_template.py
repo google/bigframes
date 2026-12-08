@@ -292,79 +292,77 @@ output_type = {repr(output_type)}
     return handler_func_name
 
 
-def generate_managed_function_code(
+def _render_managed_udf_source(
     code_def: func_specs.CodeDef,
-    signature: func_specs.UdfSignature,
     capture_references: bool,
-) -> str:
-    """Generates the Python code block for managed Python UDF."""
-
-    udf_name = "unpickled_udf"
+) -> tuple[str, str]:
+    """Render the user function definition and return ``(udf_name, func_code)``."""
     if capture_references:
         # This code path ensures that if the udf body contains any
         # references to variables and/or imports outside the body, they are
         # captured as well.
+        udf_name = "unpickled_udf"
         func_code = textwrap.dedent(
             f"""
             import cloudpickle
             {udf_name} = cloudpickle.loads({code_def.pickled_code!r})
         """
         )
-    else:
-        # This code path ensures that if the udf body is self contained,
-        # i.e. there are no references to variables or imports outside the
-        # body.
-        assert code_def.function_source is not None
-        assert code_def.entry_point is not None
-        func_code = code_def.function_source
-        udf_name = code_def.entry_point
-        match = re.search(r"^def ", func_code, flags=re.MULTILINE)
-        if match is None:
-            raise ValueError("The UDF is not defined correctly.")
-        func_code = func_code[match.start() :]
+        return udf_name, func_code
 
-    if signature.is_row_processor:
-        udf_code = textwrap.dedent(inspect.getsource(get_pd_series))
-        udf_code = udf_code[udf_code.index("def") :]
-        bigframes_handler_code = textwrap.dedent(
-            f"""
-            def bigframes_handler(str_arg):
-                return {udf_name}({get_pd_series.__name__}(str_arg))
-            """
-        )
+    # This code path ensures that if the udf body is self contained,
+    # i.e. there are no references to variables or imports outside the
+    # body.
+    assert code_def.function_source is not None
+    assert code_def.entry_point is not None
+    func_code = code_def.function_source
+    match = re.search(r"^def ", func_code, flags=re.MULTILINE)
+    if match is None:
+        raise ValueError("The UDF is not defined correctly.")
+    return code_def.entry_point, func_code[match.start() :]
 
-        params = list(arg.name for arg in signature.inputs)
-        additional_params = params[1:]
 
-        # Build the parameter list for the new handler function definition.
-        # e.g., "str_arg, y: bool, z"
-        handler_def_parts = ["str_arg"]
-        handler_def_parts.extend(additional_params)
-        handler_def_str = ", ".join(handler_def_parts)
-
-        # Build the argument list for the call to the original UDF.
-        # e.g., "get_pd_series(str_arg), y, z"
-        udf_call_parts = [f"{get_pd_series.__name__}(str_arg)"]
-        udf_call_parts.extend(additional_params)
-        udf_call_str = ", ".join(udf_call_parts)
-
-        bigframes_handler_code = textwrap.dedent(
-            f"""
-            def bigframes_handler({handler_def_str}):
-                return {udf_name}({udf_call_str})
-            """
-        )
-
-    else:
-        udf_code = ""
-        bigframes_handler_code = textwrap.dedent(
+def _render_managed_handler_code(
+    udf_name: str,
+    signature: func_specs.UdfSignature,
+) -> tuple[str, str]:
+    """Render any helper source and the ``bigframes_handler`` wrapper."""
+    if not signature.is_row_processor:
+        handler_code = textwrap.dedent(
             f"""
             def bigframes_handler(*args):
                 return {udf_name}(*args)
             """
         )
+        return "", handler_code
 
-    udf_code_block = []
+    helper_code = textwrap.dedent(inspect.getsource(get_pd_series))
+    helper_code = helper_code[helper_code.index("def") :]
+
+    additional_params = [arg.name for arg in signature.inputs[1:]]
+    # Build the parameter list for the handler definition (e.g., "str_arg, y, z")
+    # and argument list for calling the UDF (e.g., "get_pd_series(str_arg), y, z").
+    handler_def_str = ", ".join(["str_arg", *additional_params])
+    udf_call_str = ", ".join([f"{get_pd_series.__name__}(str_arg)", *additional_params])
+    handler_code = textwrap.dedent(
+        f"""
+        def bigframes_handler({handler_def_str}):
+            return {udf_name}({udf_call_str})
+        """
+    )
+    return helper_code, handler_code
+
+
+def generate_managed_function_code(
+    code_def: func_specs.CodeDef,
+    signature: func_specs.UdfSignature,
+    capture_references: bool,
+) -> str:
+    """Generate the Python code block for a managed Python UDF."""
+    udf_name, func_code = _render_managed_udf_source(code_def, capture_references)
+    helper_code, handler_code = _render_managed_handler_code(udf_name, signature)
+
+    udf_code_block: list[str] = []
     if code_def.package_requirements:
         # Include package requirements as comments to help force a new
         # BigQuery UDF definition when only package requirements change.
@@ -380,8 +378,5 @@ def generate_managed_function_code(
         # serialized for remote execution. See more from b/445182819.
         udf_code_block.append("from __future__ import annotations")
 
-    udf_code_block.append(udf_code)
-    udf_code_block.append(func_code)
-    udf_code_block.append(bigframes_handler_code)
-
+    udf_code_block.extend([helper_code, func_code, handler_code])
     return textwrap.dedent("\n".join(udf_code_block))

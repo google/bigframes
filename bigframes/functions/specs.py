@@ -21,7 +21,8 @@ import io
 import os
 import textwrap
 import warnings
-from typing import Any, Optional, Sequence, Type, cast, get_args, get_origin
+from collections.abc import Callable, Sequence
+from typing import Any, Optional, Type, cast, get_args, get_origin
 
 import cloudpickle
 import pandas as pd
@@ -190,6 +191,7 @@ class VirtualListTypeV1:
         self, expr: bigframes.core.expression.Expression
     ) -> bigframes.core.expression.Expression:
         # essentially we are undoing json.dumps in sql
+        # Deferred import to avoid circular dependency
         import bigframes.operations as ops
 
         as_str_list = ops.JSONValueArray(json_path="$").as_expr(expr)
@@ -249,6 +251,69 @@ class RowSeriesInputFieldV1:
         return hash_val.digest()[:_STABLE_HASH_DIGEST_SIZE]
 
 
+def _has_conflict_input_type(
+    signature: inspect.Signature,
+    input_types: Sequence[Any],
+) -> bool:
+    """Check if the parameters have any conflict with the input_types."""
+    params = list(signature.parameters.values())
+
+    if len(params) != len(input_types):
+        return True
+
+    # Check for conflicting type hints.
+    for i, param in enumerate(params):
+        if param.annotation is not inspect.Parameter.empty:
+            if param.annotation != input_types[i]:
+                return True
+
+    # No conflicts were found after checking all parameters.
+    return False
+
+
+def _has_conflict_output_type(
+    signature: inspect.Signature,
+    output_type: Any,
+) -> bool:
+    """Check if the return type annotation conflicts with the output_type."""
+    return_annotation = signature.return_annotation
+
+    if return_annotation is inspect.Parameter.empty:
+        return False
+
+    return return_annotation != output_type
+
+
+def _resolve_signature(
+    py_sig: inspect.Signature,
+    input_types: type | Sequence[type] | None = None,
+    output_type: type | None = None,
+) -> inspect.Signature:
+    if input_types is not None:
+        if not isinstance(input_types, Sequence):
+            input_types = [input_types]
+        if _has_conflict_input_type(py_sig, input_types):
+            msg = bfe.format_message(
+                "Conflicting input types detected, using the one from the decorator."
+            )
+            warnings.warn(msg, category=bfe.FunctionConflictTypeHintWarning)
+        py_sig = py_sig.replace(
+            parameters=[
+                par.replace(annotation=itype)
+                for par, itype in zip(py_sig.parameters.values(), input_types)
+            ]
+        )
+    if output_type:
+        if _has_conflict_output_type(py_sig, output_type):
+            msg = bfe.format_message(
+                "Conflicting return type detected, using the one from the decorator."
+            )
+            warnings.warn(msg, category=bfe.FunctionConflictTypeHintWarning)
+        py_sig = py_sig.replace(return_annotation=output_type)
+
+    return py_sig
+
+
 @dataclasses.dataclass(frozen=True)
 class UdfSignature:
     """
@@ -274,10 +339,8 @@ class UdfSignature:
 
     @property
     def protocol_metadata(self) -> str | None:
-        import bigframes.functions.utils
-
         if isinstance(self.output, VirtualListTypeV1):
-            return bigframes.functions.utils.get_bigframes_metadata(
+            return function_typing.get_bigframes_metadata(
                 python_output_type=self.output.py_type
             )
         return None
@@ -304,8 +367,6 @@ class UdfSignature:
     def from_routine(
         cls, routine: bigquery.Routine, is_row_processor: bool = False
     ) -> UdfSignature:
-        import bigframes.functions.utils
-
         ## Handle return type
         if routine.return_type is None:
             raise ReturnTypeMissingError(
@@ -319,7 +380,7 @@ class UdfSignature:
         )
         if (
             python_output_type
-            := bigframes.functions.utils.get_python_output_type_from_bigframes_metadata(
+            := function_typing.get_python_output_type_from_bigframes_metadata(
                 routine.description
             )
         ):
@@ -357,7 +418,25 @@ class UdfSignature:
         )
 
     @classmethod
-    def from_py_signature(cls, signature: inspect.Signature):
+    def from_func(
+        cls,
+        func: Callable[..., Any],
+        input_types: type | Sequence[type] | None = None,
+        output_type: type | None = None,
+    ) -> UdfSignature:
+        # Add `eval_str = True` so that deferred annotations are turned into their
+        # corresponding type objects.
+        # https://docs.python.org/3/library/inspect.html#inspect.signature
+        py_sig = _resolve_signature(
+            inspect.signature(func, eval_str=True),
+            input_types,
+            output_type,
+        )
+        return cls.from_py_signature(py_sig)
+
+    @classmethod
+    def from_py_signature(cls, signature: inspect.Signature) -> UdfSignature:
+        # Deferred import to avoid circular dependency with bigframes.series.
         import bigframes.series
 
         input_types: list[UdfArg] = []

@@ -12,11 +12,15 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from typing import Any, Type, get_args, get_origin
+from __future__ import annotations
+
+import json
+from typing import Any, get_args, get_origin
 
 from google.cloud import bigquery
 
 import bigframes.dtypes
+import bigframes.formatting_helpers as bf_formatting
 
 # Input and output types supported by BigQuery DataFrames remote functions.
 # TODO(shobs): Extend the support to all types supported by BQ remote functions
@@ -100,7 +104,7 @@ def sdk_type_to_bf_type(
 
 def sdk_type_to_py_type(
     sdk_type: bigquery.StandardSqlDataType,
-) -> Type[Any]:
+) -> type[Any]:
     if sdk_type.array_element_type is not None:
         return list[sdk_type_to_py_type(sdk_type.array_element_type)]  # type: ignore
     if sdk_type.struct_type is not None:
@@ -120,3 +124,61 @@ def sdk_type_to_sql_string(
         raise ValueError("Cannot handle struct types in remote function")
     assert sdk_type.type_kind is not None
     return sdk_type.type_kind.name
+
+
+def _get_python_output_type_str_from_bigframes_metadata(
+    metadata_text: str | None,
+) -> str | None:
+    if metadata_text is None:
+        return None
+    try:
+        metadata_dict = json.loads(metadata_text)
+    except json.decoder.JSONDecodeError:
+        return None
+    if not isinstance(metadata_dict, dict):
+        return None
+    value = metadata_dict.get("value")
+    if not isinstance(value, dict):
+        return None
+    output_type = value.get("python_array_output_type")
+    return output_type if isinstance(output_type, str) else None
+
+
+def get_python_output_type_from_bigframes_metadata(
+    metadata_text: str | None,
+) -> type | None:
+    output_type_str = _get_python_output_type_str_from_bigframes_metadata(metadata_text)
+
+    for python_output_array_type in RF_SUPPORTED_ARRAY_OUTPUT_PYTHON_TYPES:
+        if python_output_array_type.__name__ == output_type_str:
+            return list[python_output_array_type]  # type: ignore
+
+    return None
+
+
+def get_bigframes_metadata(*, python_output_type: type | None = None) -> str:
+    # Let's keep the actual metadata inside one level of nesting so that in
+    # future we can use a top level key "version" (parallel to "value"), based
+    # on which "value" can be interpreted according to the "version". The
+    # absence of "version" should be interpreted as default version.
+    inner_metadata: dict[str, str] = {}
+    if get_origin(python_output_type) is list:
+        python_output_array_type = get_args(python_output_type)[0]
+        if python_output_array_type in RF_SUPPORTED_ARRAY_OUTPUT_PYTHON_TYPES:
+            inner_metadata["python_array_output_type"] = (
+                python_output_array_type.__name__
+            )
+
+    metadata = {"value": inner_metadata}
+    metadata_ser = json.dumps(metadata)
+
+    # let's make sure the serialized value is deserializable
+    if (
+        get_python_output_type_from_bigframes_metadata(metadata_ser)
+        != python_output_type
+    ):
+        raise bf_formatting.create_exception_with_feedback_link(
+            ValueError, f"python_output_type {python_output_type} is not serializable."
+        )
+
+    return metadata_ser

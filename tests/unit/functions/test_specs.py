@@ -12,8 +12,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import inspect
+
 from bigframes.functions import specs as func_specs
-from bigframes.functions import utils
 
 
 def _create_sample_cloud_run_config(
@@ -34,7 +35,7 @@ def _create_sample_cloud_run_config(
             return x + 1
 
         func = add_one
-    sig = utils.get_func_signature(func).to_remote_function_compatible()
+    sig = func_specs.UdfSignature.from_func(func).to_remote_function_compatible()
     return func_specs.CloudRunFunctionConfig(
         code=func_specs.CodeDef.from_func(func, packages),
         signature=sig,
@@ -82,7 +83,7 @@ def test_remote_function_config_get_name():
     def add_one(x: int) -> int:
         return x + 1
 
-    sig = utils.get_func_signature(add_one).to_remote_function_compatible()
+    sig = func_specs.UdfSignature.from_func(add_one).to_remote_function_compatible()
     config = func_specs.RemoteFunctionConfig(
         endpoint="https://example.a.run.app",
         signature=sig,
@@ -99,7 +100,7 @@ def test_managed_function_config_get_name():
     def add_one(x: int) -> int:
         return x + 1
 
-    sig = utils.get_func_signature(add_one)
+    sig = func_specs.UdfSignature.from_func(add_one)
     config = func_specs.ManagedFunctionConfig(
         code=func_specs.CodeDef.from_func(add_one),
         signature=sig,
@@ -173,7 +174,7 @@ def test_udf_signature_to_sql_input_signature_quotes_reserved_keywords():
     def reserved_keyword_params(group: int, order: str) -> str:
         return f"{group}:{order}"
 
-    sig = utils.get_func_signature(reserved_keyword_params)
+    sig = func_specs.UdfSignature.from_func(reserved_keyword_params)
 
     sql_sig = sig.to_sql_input_signature()
 
@@ -194,3 +195,75 @@ def test_udf_signature_to_sql_input_signature_escapes_adversarial_parameter_name
     sql_sig = adversarial_sig.to_sql_input_signature()
 
     assert sql_sig == r"`x\` INT64); DROP TABLE t; --` INT64"
+
+
+def test_has_conflict_input_type_too_few_inputs():
+    def one_arg(x: int) -> int:
+        return x
+
+    signature = inspect.signature(one_arg)
+
+    assert func_specs._has_conflict_input_type(signature, input_types=[])
+
+
+def test_has_conflict_input_type_too_many_inputs():
+    def one_arg(x: int) -> int:
+        return x
+
+    signature = inspect.signature(one_arg)
+
+    assert func_specs._has_conflict_input_type(signature, input_types=[int, str])
+
+
+def test_has_conflict_input_type_type_mismatch():
+    def two_args(x: int, y: str):
+        return f"{x}{y}"
+
+    signature = inspect.signature(two_args)
+
+    assert func_specs._has_conflict_input_type(signature, input_types=[int, bool])
+
+
+def test_has_conflict_input_type_matches_annotated_signature():
+    def two_args(x: int, y: str):
+        return f"{x}{y}"
+
+    signature = inspect.signature(two_args)
+
+    assert not func_specs._has_conflict_input_type(signature, input_types=[int, str])
+
+
+def test_has_conflict_input_type_matches_unannotated_signature():
+    def two_args(x, y):
+        return f"{x}{y}"
+
+    signature = inspect.signature(two_args)
+
+    assert not func_specs._has_conflict_input_type(signature, input_types=[int, float])
+
+
+def test_has_conflict_output_type_detects_mismatch():
+    def one_arg(x: int) -> int:
+        return x
+
+    signature = inspect.signature(one_arg)
+
+    assert func_specs._has_conflict_output_type(signature, output_type=float)
+
+
+def test_has_conflict_output_type_matches_annotated_return():
+    def one_arg(x: int) -> int:
+        return x
+
+    signature = inspect.signature(one_arg)
+
+    assert not func_specs._has_conflict_output_type(signature, output_type=int)
+
+
+def test_has_conflict_output_type_ignores_unannotated_return():
+    def one_arg(x):
+        return x
+
+    signature = inspect.signature(one_arg)
+
+    assert not func_specs._has_conflict_output_type(signature, output_type=int)

@@ -558,3 +558,18 @@ def test_create_cloud_function_falls_back_to_constructed_cloud_run_service(
         uri="https://my-cf.a.run.app",
         cloud_run_service="projects/test-project/locations/us-central1/services/bigframes-test",
     )
+
+
+def test_upload_cloud_function_source_sets_timeout(client, mock_gcf_client):
+    config = _create_sample_cloud_run_config()
+    mock_gcf_client.generate_upload_url.return_value = _UPLOAD_URL_RESPONSE
+    mock_put_resp = mock.MagicMock(status_code=200)
+
+    with mock.patch(
+        "bigframes.functions.cloud_function_client.requests.put",
+        return_value=mock_put_resp,
+    ) as mock_put:
+        client._upload_cloud_function_source(config)
+
+    mock_put.assert_called_once()
+    assert mock_put.call_args.kwargs["timeout"] == (10, 60)

@@ -322,6 +322,9 @@ class CloudFunctionClient:
                     upload_url_response.upload_url,
                     data=f,
                     headers={"content-type": "application/zip"},
+                    # (connect, read) socket timeout in seconds; 60s matches
+                    # google-cloud-storage's default per-read wait.
+                    timeout=(10, 60),
                 )
                 if response.status_code != 200:
                     raise bf_formatting.create_exception_with_feedback_link(

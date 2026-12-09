@@ -3156,6 +3156,28 @@ def test_series_filter_like(scalars_df_index, scalars_pandas_df_index):
     )
 
 
+@pytest.mark.parametrize(
+    "pattern",
+    [
+        pytest.param("50%", id="percent"),
+        pytest.param("a_b", id="underscore"),
+        pytest.param(r"a\b", id="backslash"),
+    ],
+)
+def test_series_filter_like_wildcards(session, pattern):
+    index = pd.Index(
+        ["50%", "500", "a_b", "axb", r"a\b", "ab"],
+        dtype="string[pyarrow]",
+    )
+    pd_series = pd.Series([1, 2, 3, 4, 5, 6], index=index, dtype="Int64")
+    bf_series = session.read_pandas(pd_series)
+    expected = pd_series.filter(like=pattern)
+
+    bf_result = bf_series.filter(like=pattern).to_pandas()
+
+    bigframes.testing.utils.assert_series_equal(bf_result, expected)
+
+
 def test_series_filter_regex(scalars_df_index, scalars_pandas_df_index):
     scalars_df_index = scalars_df_index.copy().set_index("string_col")
     scalars_pandas_df_index = scalars_pandas_df_index.copy().set_index("string_col")

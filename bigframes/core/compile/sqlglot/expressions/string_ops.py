@@ -35,7 +35,11 @@ def _(expr: TypedExpr) -> sge.Expression:
 
 @register_unary_op(ops.StrContainsOp, pass_op=True)
 def _(expr: TypedExpr, op: ops.StrContainsOp) -> sge.Expression:
-    return sge.Like(this=expr.expr, expression=sge.convert(f"%{op.pat}%"))
+    # Use StrPosition (1-based) instead of LIKE so %, _, and \ match literally.
+    return sge.GT(
+        this=sge.StrPosition(this=expr.expr, substr=sge.convert(op.pat)),
+        expression=sge.convert(0),
+    )
 
 
 @register_unary_op(ops.StrContainsRegexOp, pass_op=True)

@@ -247,9 +247,16 @@ def test_strip(scalar_types_df: bpd.DataFrame, snapshot):
 def test_str_contains(scalar_types_df: bpd.DataFrame, snapshot):
     col_name = "string_col"
     bf_df = scalar_types_df[[col_name]]
-    sql = utils._apply_ops_to_sql(
-        bf_df, [ops.StrContainsOp("e").as_expr(col_name)], [col_name]
-    )
+    ops_map = {
+        "literal": ops.StrContainsOp("e").as_expr(col_name),
+        "percent": ops.StrContainsOp("50%").as_expr(col_name),
+        "underscore": ops.StrContainsOp("a_b").as_expr(col_name),
+        "backslash": ops.StrContainsOp(r"a\b").as_expr(col_name),
+        "trailing_backslash": ops.StrContainsOp("a\\").as_expr(col_name),
+        "escaped_percent": ops.StrContainsOp(r"\%").as_expr(col_name),
+        "empty": ops.StrContainsOp("").as_expr(col_name),
+    }
+    sql = utils._apply_ops_to_sql(bf_df, list(ops_map.values()), list(ops_map.keys()))
 
     snapshot.assert_match(sql, "out.sql")
 

@@ -68,6 +68,30 @@ def test_str_contains(scalars_dfs, pat, case, flags, regex):
 
 
 @pytest.mark.parametrize(
+    "pat",
+    [
+        pytest.param("50%", id="percent"),
+        pytest.param("a_b", id="underscore"),
+        pytest.param(r"a\b", id="backslash"),
+        pytest.param("a\\", id="trailing_backslash"),
+        pytest.param(r"\%", id="escaped_percent"),
+        pytest.param("", id="empty"),
+    ],
+)
+def test_str_contains_literal_like_wildcards(session, pat):
+    pd_series = pd.Series(
+        ["50%", "500", "a_b", "axb", r"a\b", "ab", "a\\", "a", r"\%", "x%", "", None],
+        dtype="string[pyarrow]",
+    )
+    bf_series = session.read_pandas(pd_series)
+    expected = pd_series.str.contains(pat, regex=False)
+
+    bf_result = bf_series.str.contains(pat, regex=False).to_pandas()
+
+    assert_series_equal(expected, bf_result, check_index_type=False)
+
+
+@pytest.mark.parametrize(
     "na",
     [False, True, None, pd.NA, np.nan, float("nan"), np.float32("nan")],
 )

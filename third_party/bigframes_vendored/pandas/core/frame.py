@@ -6811,6 +6811,12 @@ class DataFrame(generic.NDFrame):
         """
         Evaluate a string describing operations on DataFrame columns.
 
+        .. warning::
+            This method can run arbitrary code which can make you vulnerable to code
+            injection if you pass user input to this function. The expression is
+            evaluated as Python in your local process to build the column operations
+            that BigQuery runs.
+
         Operates on columns only, not specific rows or elements.  This allows
         `eval` to run arbitrary code, which can make you vulnerable to code
         injection if you pass user input to this function.
@@ -6888,6 +6894,12 @@ class DataFrame(generic.NDFrame):
     def query(self, expr: str) -> DataFrame | None:
         """
         Query the columns of a DataFrame with a boolean expression.
+
+        .. warning::
+            This method can run arbitrary code which can make you vulnerable to code
+            injection if you pass user input to this function. The expression is
+            evaluated as Python in your local process to build the column operations
+            that BigQuery runs.
 
         **Examples:**
 

@@ -24,6 +24,10 @@ class PickleIOMixin:
     ):
         """Load pickled BigFrames object (or any object) from file.
 
+        .. warning::
+            Loading pickled data received from untrusted sources can be
+            unsafe. See `here <https://docs.python.org/3/library/pickle.html>`__.
+
         .. note::
             If the content of the pickle file is a Series and its name attribute is None,
             the name will be set to '0' by default.

@@ -26,6 +26,7 @@ import bigframes.core.events
 import bigframes.exceptions as bfe
 import bigframes.session._io.bigquery as bf_io_bigquery
 from bigframes import constants
+from bigframes.functions import constants as func_constants
 from bigframes.session import temporary_storage
 
 _TEMP_TABLE_ID_FORMAT = "bqdf{date}_{session_id}_{random_id}"
@@ -145,6 +146,21 @@ class AnonymousDatasetManager(temporary_storage.TemporaryStorageManager):
         )
         return self.dataset.table(table_id)
 
+    @staticmethod
+    def _should_delete_udf(
+        routine: bigquery.Routine,
+        cutoff_time: datetime.datetime,
+    ) -> bool:
+        if routine.created >= cutoff_time:
+            return False
+        if routine._properties["routineType"] != "SCALAR_FUNCTION":
+            return False
+        prefix = (
+            func_constants.BIGFRAMES_FUNCTION_PREFIX
+            + func_constants.BQ_FUNCTION_NAME_SEPARATOR
+        )
+        return routine.reference.routine_id.startswith(prefix)
+
     def _cleanup_old_udfs(self):
         """Clean up old UDFs in the anonymous dataset."""
         dataset = self.dataset
@@ -154,10 +170,7 @@ class AnonymousDatasetManager(temporary_storage.TemporaryStorageManager):
         ) - datetime.timedelta(days=_UDF_CLEANUP_THRESHOLD_DAYS)
 
         for routine in routines:
-            if (
-                routine.created < cleanup_cutoff_time
-                and routine._properties["routineType"] == "SCALAR_FUNCTION"
-            ):
+            if self._should_delete_udf(routine, cleanup_cutoff_time):
                 try:
                     self.bqclient.delete_routine(
                         routine.reference,

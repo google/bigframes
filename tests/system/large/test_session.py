@@ -186,7 +186,9 @@ def test_clean_up_via_context_manager(session_creator):
 
 
 def test_cleanup_old_udfs(session: bigframes.Session):
-    routine_ref = session._anon_dataset_manager.dataset.routine("test_routine_cleanup")
+    routine_ref = session._anon_dataset_manager.dataset.routine(
+        "bigframes_test_routine_cleanup"
+    )
 
     # Create a dummy function to be deleted.
     create_function_sql = f"""

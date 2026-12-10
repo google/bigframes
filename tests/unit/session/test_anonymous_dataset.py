@@ -68,22 +68,40 @@ def test_close_runs_udf_cleanup_once_when_dataset_used():
 
     now = datetime.datetime.now(datetime.timezone.utc)
 
-    old_scalar = mock.MagicMock(spec=bigquery.Routine)
-    old_scalar.created = now - datetime.timedelta(days=10)
-    old_scalar.reference = dataset_ref.routine("old_scalar")
-    old_scalar._properties = {"routineType": "SCALAR_FUNCTION"}
+    bigframes_old_scalar = mock.MagicMock(spec=bigquery.Routine)
+    bigframes_old_scalar.created = now - datetime.timedelta(days=10)
+    bigframes_old_scalar.reference = dataset_ref.routine("bigframes_old_scalar")
+    bigframes_old_scalar._properties = {"routineType": "SCALAR_FUNCTION"}
 
-    recent_scalar = mock.MagicMock(spec=bigquery.Routine)
-    recent_scalar.created = now - datetime.timedelta(days=1)
-    recent_scalar.reference = dataset_ref.routine("recent_scalar")
-    recent_scalar._properties = {"routineType": "SCALAR_FUNCTION"}
+    user_named_old_scalar = mock.MagicMock(spec=bigquery.Routine)
+    user_named_old_scalar.created = now - datetime.timedelta(days=10)
+    user_named_old_scalar.reference = dataset_ref.routine("user_named_old_scalar")
+    user_named_old_scalar._properties = {"routineType": "SCALAR_FUNCTION"}
 
-    old_procedure = mock.MagicMock(spec=bigquery.Routine)
-    old_procedure.created = now - datetime.timedelta(days=10)
-    old_procedure.reference = dataset_ref.routine("old_procedure")
-    old_procedure._properties = {"routineType": "PROCEDURE"}
+    bigframesnosep_old_scalar = mock.MagicMock(spec=bigquery.Routine)
+    bigframesnosep_old_scalar.created = now - datetime.timedelta(days=10)
+    bigframesnosep_old_scalar.reference = dataset_ref.routine(
+        "bigframesnosep_old_scalar"
+    )
+    bigframesnosep_old_scalar._properties = {"routineType": "SCALAR_FUNCTION"}
 
-    bqclient.list_routines.return_value = [old_scalar, recent_scalar, old_procedure]
+    bigframes_recent_scalar = mock.MagicMock(spec=bigquery.Routine)
+    bigframes_recent_scalar.created = now - datetime.timedelta(days=1)
+    bigframes_recent_scalar.reference = dataset_ref.routine("bigframes_recent_scalar")
+    bigframes_recent_scalar._properties = {"routineType": "SCALAR_FUNCTION"}
+
+    bigframes_old_procedure = mock.MagicMock(spec=bigquery.Routine)
+    bigframes_old_procedure.created = now - datetime.timedelta(days=10)
+    bigframes_old_procedure.reference = dataset_ref.routine("bigframes_old_procedure")
+    bigframes_old_procedure._properties = {"routineType": "PROCEDURE"}
+
+    bqclient.list_routines.return_value = [
+        bigframes_old_scalar,
+        user_named_old_scalar,
+        bigframesnosep_old_scalar,
+        bigframes_recent_scalar,
+        bigframes_old_procedure,
+    ]
 
     manager = _create_manager(bqclient)
     assert manager.dataset == dataset_ref
@@ -92,7 +110,7 @@ def test_close_runs_udf_cleanup_once_when_dataset_used():
 
     bqclient.list_routines.assert_called_once_with(dataset_ref)
     bqclient.delete_routine.assert_called_once()
-    assert bqclient.delete_routine.call_args[0][0] == old_scalar.reference
+    assert bqclient.delete_routine.call_args[0][0] == bigframes_old_scalar.reference
 
     # Repeated close() (e.g. explicit close followed by __del__) should not
     # re-run list_routines / delete_routine.

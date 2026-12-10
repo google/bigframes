@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import functools
 import logging
 import secrets
@@ -192,6 +193,16 @@ def _build_cloud_run_function_config(
     )
 
 
+@dataclasses.dataclass(frozen=True)
+class CloudFunctionDeployment:
+    """Result of reusing or deploying a Cloud Function for a remote function."""
+
+    name: str
+    function: cloud_function_client.DeployedCloudFunction
+    created: bool
+    unique_suffix: str | None = None
+
+
 class FunctionSession:
     """Session-scoped manager for BigFrames remote functions and managed Python UDFs."""
 
@@ -313,39 +324,43 @@ class FunctionSession:
         with self._artifacts_lock:
             self._temp_remote_functions.add(bqrf_routine)
 
-    def _get_or_create_cloud_function(
+    def _get_or_create_reusable_cloud_function(
         self,
         cloud_func_spec: func_specs.CloudRunFunctionConfig,
         *,
-        name: str | None,
-        reuse: bool,
-    ) -> tuple[str, str, str | None]:
-        """Get an existing Cloud Function endpoint or deploy a new one.
+        session_id: str | None,
+        is_temp: bool,
+    ) -> CloudFunctionDeployment:
+        """Reuse an existing matching Cloud Function or deploy a new one."""
+        cf_name = cloud_func_spec.get_name(session_id=session_id)
+        deployed_cf = self._cloud_function_client.find_reusable_cloud_function(
+            cf_name, expected_config=cloud_func_spec
+        )
+        if is_temp:
+            self._add_temp_cloud_function(cf_name)
 
-        Returns:
-            A tuple of ``(cf_name, cf_endpoint, unique_suffix)``.
-        """
-        # Only session-scope a temporary (unnamed) function.
-        session_id = self.session_id if (name is None) else None
-
-        if reuse:
-            cf_name = cloud_func_spec.get_name(session_id=session_id)
-            cf_endpoint = (
-                self._cloud_function_client.find_reusable_cloud_function_endpoint(
-                    cf_name, expected_config=cloud_func_spec
-                )
+        cf_created = False
+        if deployed_cf is None:
+            deployed_cf = self._cloud_function_client.create_cloud_function(
+                cf_name, cloud_func_spec, maybe_reuse=True
             )
-            if not name:
-                self._add_temp_cloud_function(cf_name)
+            cf_created = True
+        else:
+            logger.info(f"Cloud function {cf_name} already exists.")
+        return CloudFunctionDeployment(
+            name=cf_name,
+            function=deployed_cf,
+            created=cf_created,
+        )
 
-            if cf_endpoint is None:
-                cf_endpoint = self._cloud_function_client.create_cloud_function(
-                    cf_name, cloud_func_spec, maybe_reuse=True
-                )
-            else:
-                logger.info(f"Cloud function {cf_name} already exists.")
-            return cf_name, cf_endpoint, None
-
+    def _create_unique_cloud_function(
+        self,
+        cloud_func_spec: func_specs.CloudRunFunctionConfig,
+        *,
+        session_id: str | None,
+        is_temp: bool,
+    ) -> CloudFunctionDeployment:
+        """Deploy a fresh Cloud Function with a random suffix, retrying on collision."""
         for attempt in range(_MAX_CLOUD_FUNCTION_CREATE_ATTEMPTS):
             unique_suffix = "".join(
                 secrets.choice(string.ascii_lowercase + string.digits) for _ in range(4)
@@ -355,18 +370,42 @@ class FunctionSession:
                 unique_suffix=unique_suffix,
             )
             try:
-                cf_endpoint = self._cloud_function_client.create_cloud_function(
+                deployed_cf = self._cloud_function_client.create_cloud_function(
                     cf_name, cloud_func_spec, maybe_reuse=False
                 )
             except google.api_core.exceptions.AlreadyExists:
                 if attempt == _MAX_CLOUD_FUNCTION_CREATE_ATTEMPTS - 1:
                     raise
             else:
-                if not name:
+                if is_temp:
                     self._add_temp_cloud_function(cf_name)
-                return cf_name, cf_endpoint, unique_suffix
+                return CloudFunctionDeployment(
+                    name=cf_name,
+                    function=deployed_cf,
+                    created=True,
+                    unique_suffix=unique_suffix,
+                )
 
         raise AssertionError("Unreachable: loop either returns or raises.")
+
+    def _get_or_create_cloud_function(
+        self,
+        cloud_func_spec: func_specs.CloudRunFunctionConfig,
+        *,
+        name: str | None,
+        reuse: bool,
+    ) -> CloudFunctionDeployment:
+        """Get an existing Cloud Function or deploy a new one."""
+        # Only session-scope a temporary (unnamed) function.
+        session_id = self.session_id if (name is None) else None
+        is_temp = not name
+        if reuse:
+            return self._get_or_create_reusable_cloud_function(
+                cloud_func_spec, session_id=session_id, is_temp=is_temp
+            )
+        return self._create_unique_cloud_function(
+            cloud_func_spec, session_id=session_id, is_temp=is_temp
+        )
 
     def _deploy_bq_remote_function(
         self,
@@ -375,11 +414,11 @@ class FunctionSession:
         name: str | None,
         dataset: bigquery.DatasetReference,
         reuse: bool,
-        unique_suffix: str | None,
+        cf_deployment: CloudFunctionDeployment,
     ) -> func_specs.BigqueryUdf:
         remote_function_name = name or config.get_name(
             session_id=self.session_id,
-            unique_suffix=unique_suffix,
+            unique_suffix=cf_deployment.unique_suffix,
         )
         routine_ref = self._resolve_routine_reference(
             remote_function_name, dataset=dataset
@@ -392,6 +431,8 @@ class FunctionSession:
             routine_ref=routine_ref,
             maybe_reuse=reuse,
             try_create_connection=self._manage_connections,
+            cloud_run_service=cf_deployment.function.cloud_run_service,
+            cloud_function_created=cf_deployment.created,
         )
         return func_specs.BigqueryUdf(
             routine_ref=routine_ref,
@@ -562,14 +603,14 @@ class FunctionSession:
                 cloud_function_ingress_settings=cloud_function_ingress_settings,
                 cloud_build_service_account=cloud_build_service_account,
             )
-            cf_name, cf_endpoint, unique_suffix = self._get_or_create_cloud_function(
+            cf_deployment = self._get_or_create_cloud_function(
                 cloud_func_spec,
                 name=name,
                 reuse=reuse,
             )
 
             remote_function_config = func_specs.RemoteFunctionConfig(
-                endpoint=cf_endpoint,
+                endpoint=cf_deployment.function.uri,
                 connection_id=bq_connection_id,
                 max_batching_rows=max_batching_rows or 1000,
                 signature=udf_sig,
@@ -580,13 +621,13 @@ class FunctionSession:
                 name=name,
                 dataset=dataset_ref,
                 reuse=reuse,
-                unique_suffix=unique_suffix,
+                cf_deployment=cf_deployment,
             )
             _warn_if_row_processor(udf_sig)
 
             cf_full_path = (
                 self._cloud_function_client.get_cloud_function_fully_qualified_name(
-                    cf_name
+                    cf_deployment.name
                 )
             )
             return functools.wraps(func)(

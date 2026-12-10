@@ -117,12 +117,11 @@ class BigQueryRoutineClient:
         self,
         connection_id: str,
         bq_project_id: str,
-    ) -> None:
-        self._bq_connection_manager.create_bq_connection(
+    ) -> str:
+        return self._bq_connection_manager.create_bq_connection(
             bq_project_id,
             self._bq_location,
             connection_id,
-            "run.invoker",
         )
 
     def _ensure_dataset_exists(self, dataset_ref: bigquery.DatasetReference) -> None:
@@ -196,19 +195,35 @@ class BigQueryRoutineClient:
         config: func_specs.RemoteFunctionConfig,
         maybe_reuse: bool,
         try_create_connection: bool,
+        *,
+        cloud_run_service: str | None = None,
+        cloud_function_created: bool = False,
     ) -> None:
         """Create a BigQuery remote function given the artifacts of a user defined
         function and the http endpoint of a corresponding cloud function."""
         _validate_routine_name(routine_ref.routine_id)
 
+        routine_exists = False
         if maybe_reuse:
             existing_rf_spec = self.get_remote_function_specs(routine_ref)
             if existing_rf_spec and existing_rf_spec == config:
                 logger.info(f"Remote function {str(routine_ref)} already exists.")
-                return
+                routine_exists = True
+                if not cloud_function_created:
+                    return
 
         if try_create_connection:
-            self._create_bq_connection(config.connection_id, routine_ref.project)
+            service_account_id = self._create_bq_connection(
+                config.connection_id, routine_ref.project
+            )
+            if cloud_run_service is not None:
+                self._bq_connection_manager.ensure_cloud_run_invoker(
+                    cloud_run_service=cloud_run_service,
+                    service_account_id=service_account_id,
+                )
+
+        if routine_exists:
+            return
 
         create_function_ddl = self._compile_remote_function_ddl(routine_ref, config)
         logger.info(f"Creating BQ remote function: {create_function_ddl}")

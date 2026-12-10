@@ -14,6 +14,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import logging
 import os
 import secrets
@@ -26,7 +27,7 @@ from typing import cast
 import google.api_core.exceptions
 import google.api_core.retry
 import requests
-from google.cloud import functions_v2
+from google.cloud import functions_v2, run_v2
 
 import bigframes.formatting_helpers as bf_formatting
 from bigframes.functions import function_template as bff_template
@@ -63,13 +64,6 @@ def _get_python_runtime_version() -> str:
     return f"python{sys.version_info.major}{sys.version_info.minor}"
 
 
-def _get_cloud_function_uri(function: functions_v2.Function | None) -> str:
-    """Safely extract the HTTP URI from a Cloud Function proto."""
-    if function is None or function.service_config is None:
-        return ""
-    return function.service_config.uri or ""
-
-
 def _has_deploy_nonce(function: functions_v2.Function, deploy_nonce: str) -> bool:
     """Return True if the Cloud Function carries our per-call deploy nonce."""
     return (function.labels or {}).get(_DEPLOY_NONCE_LABEL_KEY) == deploy_nonce
@@ -95,6 +89,33 @@ def _generate_cloud_function_code(
     )
 
 
+@dataclasses.dataclass(frozen=True)
+class DeployedCloudFunction:
+    """Resolved runtime identifiers for a deployed Cloud Function v2."""
+
+    uri: str
+    cloud_run_service: str
+
+    @classmethod
+    def from_cloud_function(
+        cls,
+        function: functions_v2.Function | None,
+        *,
+        project_id: str,
+        location: str,
+        name: str,
+    ) -> DeployedCloudFunction:
+        """Extract URI and Cloud Run service path from a Cloud Function proto."""
+        default_service = run_v2.ServicesClient.service_path(project_id, location, name)
+        if function is None or function.service_config is None:
+            return cls(uri="", cloud_run_service=default_service)
+
+        return cls(
+            uri=function.service_config.uri or "",
+            cloud_run_service=function.service_config.service or default_service,
+        )
+
+
 class CloudFunctionClient:
     """Client for deploying, looking up, validating, and deleting Cloud Functions v2."""
 
@@ -103,7 +124,7 @@ class CloudFunctionClient:
         gcp_project_id: str,
         cf_location: str,
         cloud_functions_client: functions_v2.FunctionServiceClient,
-    ):
+    ) -> None:
         self._gcp_project_id = gcp_project_id
         self._cf_location = cf_location
         self._cloud_functions_client = cloud_functions_client
@@ -210,12 +231,19 @@ class CloudFunctionClient:
         multiplier=2.0,
         deadline=300.0,  # Wait up to 5 minutes for propagation
     )
-    def _get_cloud_function_endpoint_with_retry(self, name: str) -> str:
-        endpoint = _get_cloud_function_uri(self.get_cloud_function(name))
-        if not endpoint:
+    def _get_deployed_cloud_function_with_retry(
+        self, name: str
+    ) -> DeployedCloudFunction:
+        deployed = DeployedCloudFunction.from_cloud_function(
+            self.get_cloud_function(name),
+            project_id=self._gcp_project_id,
+            location=self._cf_location,
+            name=name,
+        )
+        if not deployed.uri:
             # Raising ValueError triggers the retry predicate
             raise ValueError(f"Endpoint for {name} not yet available.")
-        return endpoint
+        return deployed
 
     def _validate_reusable_cloud_function(
         self,
@@ -232,12 +260,12 @@ class CloudFunctionClient:
                 "cloud function.",
             )
 
-    def find_reusable_cloud_function_endpoint(
+    def find_reusable_cloud_function(
         self,
         name: str,
         expected_config: func_specs.CloudRunFunctionConfig,
-    ) -> str | None:
-        """Return the HTTP endpoint of an existing reusable Cloud Function, or None.
+    ) -> DeployedCloudFunction | None:
+        """Return runtime info for an existing reusable Cloud Function, or None.
 
         Verifies that the existing Cloud Function matches security-critical
         configuration before reusing it, and waits for URL propagation if the
@@ -250,10 +278,15 @@ class CloudFunctionClient:
             return None
 
         self._validate_reusable_cloud_function(name, existing, expected_config)
-        uri = _get_cloud_function_uri(existing)
-        if not uri:
-            return self._get_cloud_function_endpoint_with_retry(name)
-        return uri
+        deployed = DeployedCloudFunction.from_cloud_function(
+            existing,
+            project_id=self._gcp_project_id,
+            location=self._cf_location,
+            name=name,
+        )
+        if not deployed.uri:
+            return self._get_deployed_cloud_function_with_retry(name)
+        return deployed
 
     def _upload_cloud_function_source(
         self, config: func_specs.CloudRunFunctionConfig
@@ -411,26 +444,75 @@ class CloudFunctionClient:
         request.function = function
         return request
 
-    def _resolve_existing_cloud_function_endpoint(
+    def _resolve_existing_cloud_function(
         self,
         name: str,
         config: func_specs.CloudRunFunctionConfig,
         *,
         deploy_nonce: str,
         maybe_reuse: bool,
-    ) -> str | None:
-        """Return the endpoint (possibly empty if still propagating) if reusable, else None."""
+    ) -> DeployedCloudFunction | None:
+        """Return deployed function info (URI may be empty if propagating) if reusable, else None."""
         existing = self.get_cloud_function(name)
         if existing is None:
             return None
 
-        if _has_deploy_nonce(existing, deploy_nonce):
-            # b/437124912: Client retry after attempt #1 succeeded.
-            return _get_cloud_function_uri(existing)
-        if maybe_reuse and self._matches_cloud_function_config(existing, config):
-            # Concurrent reuse=True deployment with matching config.
-            return _get_cloud_function_uri(existing)
+        if _has_deploy_nonce(existing, deploy_nonce) or (
+            maybe_reuse and self._matches_cloud_function_config(existing, config)
+        ):
+            # b/437124912: Client retry after attempt #1 succeeded, or concurrent
+            # reuse=True deployment with matching config.
+            return DeployedCloudFunction.from_cloud_function(
+                existing,
+                project_id=self._gcp_project_id,
+                location=self._cf_location,
+                name=name,
+            )
         return None
+
+    def _deploy_cloud_function(
+        self,
+        name: str,
+        func_def: func_specs.CloudRunFunctionConfig,
+        request: functions_v2.CreateFunctionRequest,
+        *,
+        deploy_nonce: str,
+        maybe_reuse: bool,
+    ) -> DeployedCloudFunction:
+        """Create the Cloud Function or adopt an eligible existing one on conflict."""
+        try:
+            operation = self._cloud_functions_client.create_function(request=request)
+            # operation.result() returns the Function object upon completion
+            function_obj = operation.result()
+            return DeployedCloudFunction.from_cloud_function(
+                function_obj,
+                project_id=self._gcp_project_id,
+                location=self._cf_location,
+                name=name,
+            )
+        except google.api_core.exceptions.AlreadyExists:
+            resolved = self._resolve_existing_cloud_function(
+                name,
+                func_def,
+                deploy_nonce=deploy_nonce,
+                maybe_reuse=maybe_reuse,
+            )
+            if resolved is None:
+                raise
+            return resolved
+
+    def _wait_for_cloud_function_uri(
+        self, name: str, deployed: DeployedCloudFunction
+    ) -> DeployedCloudFunction:
+        """Return ``deployed`` once its HTTP URI has propagated."""
+        if deployed.uri:
+            return deployed
+        try:
+            return self._get_deployed_cloud_function_with_retry(name)
+        except Exception as e:
+            raise bf_formatting.create_exception_with_feedback_link(
+                ValueError, f"Couldn't fetch the http endpoint: {e}"
+            )
 
     def create_cloud_function(
         self,
@@ -438,7 +520,7 @@ class CloudFunctionClient:
         func_def: func_specs.CloudRunFunctionConfig,
         *,
         maybe_reuse: bool = False,
-    ) -> str:
+    ) -> DeployedCloudFunction:
         """Create a cloud function from the given user defined function."""
         # Validate and build service_config before uploading source to GCS so
         # invalid settings fail fast.
@@ -462,37 +544,19 @@ class CloudFunctionClient:
             service_config=service_config,
             deploy_nonce=deploy_nonce,
         )
+        deployed = self._deploy_cloud_function(
+            name,
+            func_def,
+            create_function_request,
+            deploy_nonce=deploy_nonce,
+            maybe_reuse=maybe_reuse,
+        )
+        deployed = self._wait_for_cloud_function_uri(name, deployed)
 
-        # Create the cloud function and wait for it to be ready to use
-        try:
-            operation = self._cloud_functions_client.create_function(
-                request=create_function_request
-            )
-            # operation.result() returns the Function object upon completion
-            function_obj = operation.result()
-            endpoint = _get_cloud_function_uri(function_obj)
-        except google.api_core.exceptions.AlreadyExists:
-            resolved_endpoint = self._resolve_existing_cloud_function_endpoint(
-                name,
-                func_def,
-                deploy_nonce=deploy_nonce,
-                maybe_reuse=maybe_reuse,
-            )
-            if resolved_endpoint is None:
-                raise
-            endpoint = resolved_endpoint
-
-        # Fetch the endpoint with retries if it wasn't returned by the operation
-        if not endpoint:
-            try:
-                endpoint = self._get_cloud_function_endpoint_with_retry(name)
-            except Exception as e:
-                raise bf_formatting.create_exception_with_feedback_link(
-                    ValueError, f"Couldn't fetch the http endpoint: {e}"
-                )
-
-        logger.info(f"Successfully created cloud function {name} with uri ({endpoint})")
-        return endpoint
+        logger.info(
+            f"Successfully created cloud function {name} with uri ({deployed.uri})"
+        )
+        return deployed
 
     def delete_cloud_function(self, cloud_function_name: str) -> None:
         try:

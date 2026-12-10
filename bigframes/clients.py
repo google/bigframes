@@ -19,11 +19,11 @@ from __future__ import annotations
 import logging
 import textwrap
 import time
-from typing import Optional, cast
+from typing import Any, cast
 
 import google.api_core.exceptions
 import google.api_core.retry
-from google.cloud import bigquery_connection_v1, resourcemanager_v3
+from google.cloud import bigquery_connection_v1, resourcemanager_v3, run_v2
 from google.iam.v1 import policy_pb2
 
 logger = logging.getLogger(__name__)
@@ -71,6 +71,53 @@ def get_canonical_bq_connection_id(
     )
 
 
+def _normalize_iam_role(iam_role: str) -> str:
+    """Return a canonical IAM role name prefixed with ``roles/``."""
+    return iam_role if iam_role.startswith("roles/") else f"roles/{iam_role}"
+
+
+def _has_policy_binding(
+    policy: policy_pb2.Policy,
+    role: str,
+    member: str,
+    *,
+    unconditional_only: bool = False,
+) -> bool:
+    """Return True if ``policy`` already binds ``role`` to ``member``."""
+    for binding in policy.bindings:
+        if binding.role != role or member not in binding.members:
+            continue
+        if unconditional_only and binding.HasField("condition"):
+            continue
+        return True
+    return False
+
+
+def _add_member_to_policy(policy: policy_pb2.Policy, role: str, member: str) -> None:
+    """Add ``member`` to an unconditional binding for ``role`` in ``policy``.
+
+    Never mutates conditional bindings and ensures ``policy.version >= 3``
+    whenever conditional bindings are present.
+    """
+    unconditional_binding = next(
+        (
+            binding
+            for binding in policy.bindings
+            if binding.role == role and not binding.HasField("condition")
+        ),
+        None,
+    )
+    if unconditional_binding is not None:
+        unconditional_binding.members.append(member)
+    else:
+        policy.bindings.append(policy_pb2.Binding(role=role, members=[member]))
+
+    if policy.version < 3 and any(
+        binding.HasField("condition") for binding in policy.bindings
+    ):
+        policy.version = 3
+
+
 class BqConnectionManager:
     """Manager to handle operations with BQ connections."""
 
@@ -81,17 +128,19 @@ class BqConnectionManager:
         self,
         bq_connection_client: bigquery_connection_v1.ConnectionServiceClient,
         cloud_resource_manager_client: resourcemanager_v3.ProjectsClient,
-    ):
+        cloud_run_client: run_v2.ServicesClient | None = None,
+    ) -> None:
         self._bq_connection_client = bq_connection_client
         self._cloud_resource_manager_client = cloud_resource_manager_client
+        self._cloud_run_client = cloud_run_client
 
     def create_bq_connection(
         self,
         project_id: str,
         location: str,
         connection_id: str,
-        iam_role: Optional[str] = None,
-    ):
+        iam_role: str | None = None,
+    ) -> str:
         """Create the BQ connection if not exist. In addition, try to add the IAM role to the connection to ensure required permissions.
 
         Args:
@@ -102,7 +151,10 @@ class BqConnectionManager:
             connection_id:
                 ID of the connection.
             iam_role:
-                str of the IAM role that the service account of the created connection needs to aquire. E.g. 'run.invoker', 'aiplatform.user'
+                str of the IAM role that the service account of the created connection needs to acquire. E.g. 'aiplatform.user'
+
+        Returns:
+            Service account ID associated with the BigQuery connection.
         """
         # If the intended connection does not exist then create it
         service_account_id = self._get_service_account_if_connection_exists(
@@ -121,14 +173,119 @@ class BqConnectionManager:
             )
         service_account_id = cast(str, service_account_id)
 
-        # Ensure IAM role on the BQ connection
-        # https://cloud.google.com/bigquery/docs/reference/standard-sql/remote-functions#grant_permission_on_function
+        # Ensure project-level IAM role on the BQ connection if requested
         if iam_role:
             try:
                 self._ensure_iam_binding(project_id, service_account_id, iam_role)
             except google.api_core.exceptions.PermissionDenied as ex:
                 ex.message = f"Failed ensuring IAM binding (role={iam_role}, service-account={service_account_id}). {ex.message}"
                 raise
+
+        return service_account_id
+
+    def ensure_cloud_run_invoker(
+        self,
+        cloud_run_service: str,
+        service_account_id: str,
+    ) -> None:
+        """Ensure the connection service account has roles/run.invoker on a specific Cloud Run service.
+
+        https://cloud.google.com/bigquery/docs/reference/standard-sql/remote-functions#grant_permission_on_function
+        """
+        if self._cloud_run_client is None:
+            raise RuntimeError(
+                "Cloud Run client is not configured on BqConnectionManager."
+            )
+        try:
+            self._ensure_resource_iam_binding(
+                iam_client=self._cloud_run_client,
+                resource=cloud_run_service,
+                service_account_id=service_account_id,
+                iam_role="run.invoker",
+            )
+        except google.api_core.exceptions.PermissionDenied as ex:
+            project_resource = self._find_inherited_project_run_invoker(
+                cloud_run_service, service_account_id
+            )
+            if project_resource is not None:
+                logger.info(
+                    "Unable to set service-level IAM on %s (%s), but "
+                    "service account %s already has roles/run.invoker on %s.",
+                    cloud_run_service,
+                    ex.message,
+                    service_account_id,
+                    project_resource,
+                )
+                return
+
+            ex.message = (
+                "Failed ensuring IAM binding "
+                f"(role=run.invoker, resource={cloud_run_service}, "
+                f"service-account={service_account_id}). {ex.message}"
+            )
+            raise
+
+    def _find_inherited_project_run_invoker(
+        self,
+        cloud_run_service: str,
+        service_account_id: str,
+    ) -> str | None:
+        """Check (read-only) whether the owning project already grants roles/run.invoker.
+
+        Supports backward compatibility when the caller cannot modify
+        service-level IAM (e.g., only has roles/cloudfunctions.developer).
+        BigFrames never grants roles/run.invoker at the project level.
+        """
+        parsed_service = run_v2.ServicesClient.parse_service_path(cloud_run_service)
+        project_id = parsed_service.get("project")
+        if not project_id:
+            return None
+
+        project_resource = f"projects/{project_id}"
+        try:
+            if self._has_unconditional_iam_binding(
+                iam_client=self._cloud_resource_manager_client,
+                resource=project_resource,
+                service_account_id=service_account_id,
+                iam_role="run.invoker",
+            ):
+                return project_resource
+        except google.api_core.exceptions.GoogleAPIError:
+            pass
+        return None
+
+    def _has_unconditional_iam_binding(
+        self,
+        iam_client: Any,
+        resource: str,
+        service_account_id: str,
+        iam_role: str,
+    ) -> bool:
+        """Check (read-only) whether a resource policy unconditionally binds iam_role to service_account_id."""
+        service_account = f"serviceAccount:{service_account_id}"
+        role = _normalize_iam_role(iam_role)
+        request: dict[str, Any] = {
+            "resource": resource,
+            "options": {"requested_policy_version": 3},
+        }  # Use a dictionary to avoid problematic google.iam namespace package.
+        policy = iam_client.get_iam_policy(request=request)
+        return _has_policy_binding(
+            policy,
+            role,
+            service_account,
+            unconditional_only=True,
+        )
+
+    def _ensure_iam_binding(
+        self, project_id: str, service_account_id: str, iam_role: str
+    ) -> None:
+        """Ensure necessary project-level IAM role is configured on a service account."""
+        self._ensure_resource_iam_binding(
+            iam_client=self._cloud_resource_manager_client,
+            resource=f"projects/{project_id}",
+            service_account_id=service_account_id,
+            iam_role=iam_role,
+        )
 
     # Introduce retries to accommodate transient errors like:
     # (1) Etag mismatch,
@@ -154,32 +311,31 @@ class BqConnectionManager:
         multiplier=2,
         timeout=60,
     )
-    def _ensure_iam_binding(
-        self, project_id: str, service_account_id: str, iam_role: str
-    ):
-        """Ensure necessary IAM role is configured on a service account."""
-        project = f"projects/{project_id}"
+    def _ensure_resource_iam_binding(
+        self,
+        iam_client: Any,
+        resource: str,
+        service_account_id: str,
+        iam_role: str,
+    ) -> None:
+        """Ensure necessary IAM role is configured on a resource for a service account."""
         service_account = f"serviceAccount:{service_account_id}"
-        role = f"roles/{iam_role}"
-        request = {
-            "resource": project
+        role = _normalize_iam_role(iam_role)
+        request: dict[str, Any] = {
+            "resource": resource,
+            "options": {"requested_policy_version": 3},
         }  # Use a dictionary to avoid problematic google.iam namespace package.
-        policy = self._cloud_resource_manager_client.get_iam_policy(request=request)
+        policy = iam_client.get_iam_policy(request=request)
 
-        # Check if the binding already exists, and if does, do nothing more
-        for binding in policy.bindings:
-            if binding.role == role:
-                if service_account in binding.members:
-                    return
+        if _has_policy_binding(policy, role, service_account):
+            return
 
-        # Create a new binding
-        new_binding = policy_pb2.Binding(role=role, members=[service_account])
-        policy.bindings.append(new_binding)
-        request = {
-            "resource": project,
+        _add_member_to_policy(policy, role, service_account)
+        set_request: dict[str, Any] = {
+            "resource": resource,
             "policy": policy,
         }  # Use a dictionary to avoid problematic google.iam namespace package.
-        self._cloud_resource_manager_client.set_iam_policy(request=request)
+        iam_client.set_iam_policy(request=set_request)
 
         # We would wait for the IAM policy change to take effect
         # https://cloud.google.com/iam/docs/access-change-propagation
@@ -204,7 +360,7 @@ class BqConnectionManager:
 
     def _get_service_account_if_connection_exists(
         self, project_id: str, location: str, connection_id: str
-    ) -> Optional[str]:
+    ) -> str | None:
         """Check if the BigQuery Connection exists."""
         client = self._bq_connection_client
         request = bigquery_connection_v1.GetConnectionRequest(

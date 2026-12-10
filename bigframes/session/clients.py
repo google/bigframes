@@ -27,6 +27,7 @@ import google.cloud.bigquery_connection_v1
 import google.cloud.bigquery_storage_v1
 import google.cloud.functions_v2
 import google.cloud.resourcemanager_v3
+import google.cloud.run_v2
 import google.cloud.storage  # type: ignore
 import requests
 
@@ -128,6 +129,9 @@ class ClientsProvider:
         self._cloudfunctionsclient: Optional[
             google.cloud.functions_v2.FunctionServiceClient
         ] = None
+
+        self._cloudrunclient_lock = threading.Lock()
+        self._cloudrunclient: google.cloud.run_v2.ServicesClient | None = None
 
         self._resourcemanagerclient_lock = threading.Lock()
         self._resourcemanagerclient: Optional[
@@ -305,6 +309,20 @@ class ClientsProvider:
                 )
 
         return self._cloudfunctionsclient
+
+    @property
+    def cloudrunclient(self) -> google.cloud.run_v2.ServicesClient:
+        with self._cloudrunclient_lock:
+            if not self._cloudrunclient:
+                run_info = google.api_core.gapic_v1.client_info.ClientInfo(
+                    user_agent=self._application_name
+                )
+                self._cloudrunclient = google.cloud.run_v2.ServicesClient(
+                    client_info=run_info,
+                    credentials=self._credentials,
+                )
+
+        return self._cloudrunclient
 
     @property
     def resourcemanagerclient(self):

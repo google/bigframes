@@ -188,3 +188,153 @@ def test_get_python_runtime_version():
         actual = bigquery_routine_client._get_python_runtime_version()
 
     assert actual == "python-3.11"
+
+
+def test_create_bq_remote_function_scopes_run_invoker_to_cloud_run_service(
+    client, mock_bq_connection_manager
+):
+    client._create_bq_function = mock.MagicMock()  # type: ignore[method-assign]
+    client._ensure_dataset_exists = mock.MagicMock()  # type: ignore[method-assign]
+    mock_bq_connection_manager.create_bq_connection.return_value = (
+        "bqcx-123@gcp-sa-bigquery-condel.iam.gserviceaccount.com"
+    )
+
+    def add_one(x: int) -> int:
+        return x + 1
+
+    sig = func_specs.UdfSignature.from_func(add_one).to_remote_function_compatible()
+    rf_config = func_specs.RemoteFunctionConfig(
+        endpoint="https://my-cf.a.run.app",
+        signature=sig,
+        connection_id="bigframes-default-connection",
+        max_batching_rows=500,
+    )
+    routine_ref = bigquery.DatasetReference("test-project", "my_ds").routine("my_fn")
+    actual_run_service = "projects/123456/locations/us-central1/services/bigframes-svc"
+
+    client.create_bq_remote_function(
+        routine_ref,
+        rf_config,
+        maybe_reuse=False,
+        try_create_connection=True,
+        cloud_run_service=actual_run_service,
+        cloud_function_created=True,
+    )
+
+    mock_bq_connection_manager.create_bq_connection.assert_called_once_with(
+        "test-project",
+        "us",
+        "bigframes-default-connection",
+    )
+    mock_bq_connection_manager.ensure_cloud_run_invoker.assert_called_once_with(
+        cloud_run_service=actual_run_service,
+        service_account_id="bqcx-123@gcp-sa-bigquery-condel.iam.gserviceaccount.com",
+    )
+    client._create_bq_function.assert_called_once()
+
+
+def test_create_bq_remote_function_rebinds_invoker_when_recreated_cf_reuses_routine(
+    client, mock_bq_connection_manager
+):
+    client._create_bq_function = mock.MagicMock()  # type: ignore[method-assign]
+    mock_bq_connection_manager.create_bq_connection.return_value = (
+        "bqcx-123@gcp-sa-bigquery-condel.iam.gserviceaccount.com"
+    )
+
+    def add_one(x: int) -> int:
+        return x + 1
+
+    sig = func_specs.UdfSignature.from_func(add_one).to_remote_function_compatible()
+    rf_config = func_specs.RemoteFunctionConfig(
+        endpoint="https://my-cf.a.run.app",
+        signature=sig,
+        connection_id="bigframes-default-connection",
+        max_batching_rows=500,
+    )
+    client.get_remote_function_specs = mock.MagicMock(return_value=rf_config)  # type: ignore[method-assign]
+    routine_ref = bigquery.DatasetReference("test-project", "my_ds").routine("my_fn")
+    service_path = "projects/test-project/locations/us-central1/services/bigframes-test"
+
+    client.create_bq_remote_function(
+        routine_ref,
+        rf_config,
+        maybe_reuse=True,
+        try_create_connection=True,
+        cloud_run_service=service_path,
+        cloud_function_created=True,
+    )
+
+    mock_bq_connection_manager.create_bq_connection.assert_called_once_with(
+        "test-project",
+        "us",
+        "bigframes-default-connection",
+    )
+    mock_bq_connection_manager.ensure_cloud_run_invoker.assert_called_once_with(
+        cloud_run_service=service_path,
+        service_account_id="bqcx-123@gcp-sa-bigquery-condel.iam.gserviceaccount.com",
+    )
+    client._create_bq_function.assert_not_called()
+
+
+def test_create_bq_remote_function_skips_iam_when_reusing_both_cf_and_routine(
+    client, mock_bq_connection_manager
+):
+    client._create_bq_function = mock.MagicMock()  # type: ignore[method-assign]
+
+    def add_one(x: int) -> int:
+        return x + 1
+
+    sig = func_specs.UdfSignature.from_func(add_one).to_remote_function_compatible()
+    rf_config = func_specs.RemoteFunctionConfig(
+        endpoint="https://my-cf.a.run.app",
+        signature=sig,
+        connection_id="bigframes-default-connection",
+        max_batching_rows=500,
+    )
+    client.get_remote_function_specs = mock.MagicMock(return_value=rf_config)  # type: ignore[method-assign]
+    routine_ref = bigquery.DatasetReference("test-project", "my_ds").routine("my_fn")
+
+    client.create_bq_remote_function(
+        routine_ref,
+        rf_config,
+        maybe_reuse=True,
+        try_create_connection=True,
+        cloud_run_service="projects/test-project/locations/us-central1/services/bigframes-test",
+        cloud_function_created=False,
+    )
+
+    mock_bq_connection_manager.create_bq_connection.assert_not_called()
+    mock_bq_connection_manager.ensure_cloud_run_invoker.assert_not_called()
+    client._create_bq_function.assert_not_called()
+
+
+def test_create_bq_remote_function_skips_iam_when_try_create_connection_false(
+    client, mock_bq_connection_manager
+):
+    client._create_bq_function = mock.MagicMock()  # type: ignore[method-assign]
+    client._ensure_dataset_exists = mock.MagicMock()  # type: ignore[method-assign]
+
+    def add_one(x: int) -> int:
+        return x + 1
+
+    sig = func_specs.UdfSignature.from_func(add_one).to_remote_function_compatible()
+    rf_config = func_specs.RemoteFunctionConfig(
+        endpoint="https://my-cf.a.run.app",
+        signature=sig,
+        connection_id="bigframes-default-connection",
+        max_batching_rows=500,
+    )
+    routine_ref = bigquery.DatasetReference("test-project", "my_ds").routine("my_fn")
+
+    client.create_bq_remote_function(
+        routine_ref,
+        rf_config,
+        maybe_reuse=False,
+        try_create_connection=False,
+        cloud_run_service="projects/test-project/locations/us-central1/services/bigframes-test",
+        cloud_function_created=True,
+    )
+
+    mock_bq_connection_manager.create_bq_connection.assert_not_called()
+    mock_bq_connection_manager.ensure_cloud_run_invoker.assert_not_called()
+    client._create_bq_function.assert_called_once()

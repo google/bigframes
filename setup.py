@@ -46,6 +46,7 @@ dependencies = [
     "google-cloud-functions >=1.25.0",
     "google-cloud-bigquery-connection >=1.23.0",
     "google-cloud-resource-manager >=1.19.0",
+    "google-cloud-run >=0.16.3",
     "google-cloud-storage >=2.19.0",
     "google-crc32c >=1.8.0,<2.0.0",
     "grpc-google-iam-v1 >= 0.14.6",

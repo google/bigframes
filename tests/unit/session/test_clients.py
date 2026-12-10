@@ -24,6 +24,8 @@ import google.cloud.bigquery_connection_v1
 import google.cloud.bigquery_storage_v1
 import google.cloud.functions_v2
 import google.cloud.resourcemanager_v3
+import google.cloud.run_v2
+import pytest
 import requests.adapters
 
 import bigframes.session.clients as clients
@@ -43,7 +45,7 @@ def create_clients_provider(application_name: Optional[str] = None, **kwargs):
     )
 
 
-def monkeypatch_client_constructors(monkeypatch):
+def monkeypatch_client_constructors(monkeypatch: pytest.MonkeyPatch) -> None:
     bqclient = mock.create_autospec(google.cloud.bigquery.Client)
     bqclient.return_value = bqclient
     # Assume we have a new client library in the unit tests.
@@ -76,6 +78,10 @@ def monkeypatch_client_constructors(monkeypatch):
         google.cloud.functions_v2, "FunctionServiceClient", cloudfunctionsclient
     )
 
+    cloudrunclient = mock.create_autospec(google.cloud.run_v2.ServicesClient)
+    cloudrunclient.return_value = cloudrunclient
+    monkeypatch.setattr(google.cloud.run_v2, "ServicesClient", cloudrunclient)
+
     resourcemanagerclient = mock.create_autospec(
         google.cloud.resourcemanager_v3.ProjectsClient
     )
@@ -99,11 +105,14 @@ def assert_constructed_w_user_agent(mock_client: mock.Mock, expected_user_agent:
 
 def assert_clients_w_user_agent(
     provider: clients.ClientsProvider, expected_user_agent: str
-):
+) -> None:
     assert_constructed_w_user_agent(provider.bqclient, expected_user_agent)
     assert_constructed_w_user_agent(provider.bqconnectionclient, expected_user_agent)
     assert_constructed_w_user_agent(provider.bqstoragereadclient, expected_user_agent)
     assert_constructed_w_user_agent(provider.cloudfunctionsclient, expected_user_agent)
+    assert_constructed_w_user_agent(
+        cast(mock.Mock, provider.cloudrunclient), expected_user_agent
+    )
     assert_constructed_w_user_agent(provider.resourcemanagerclient, expected_user_agent)
 
 
@@ -118,7 +127,7 @@ def assert_constructed_wo_user_agent(
 
 def assert_clients_wo_user_agent(
     provider: clients.ClientsProvider, not_expected_user_agent: str
-):
+) -> None:
     assert_constructed_wo_user_agent(provider.bqclient, not_expected_user_agent)
     assert_constructed_wo_user_agent(
         provider.bqconnectionclient, not_expected_user_agent
@@ -128,6 +137,9 @@ def assert_clients_wo_user_agent(
     )
     assert_constructed_wo_user_agent(
         provider.cloudfunctionsclient, not_expected_user_agent
+    )
+    assert_constructed_wo_user_agent(
+        cast(mock.Mock, provider.cloudrunclient), not_expected_user_agent
     )
     assert_constructed_wo_user_agent(
         provider.resourcemanagerclient, not_expected_user_agent

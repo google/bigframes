@@ -72,13 +72,16 @@ def _create_matching_gcf_resource(
     config: func_specs.CloudRunFunctionConfig,
     *,
     uri: str = "https://example-cf.a.run.app",
-    labels: dict | None = None,
+    service: str | None = None,
+    labels: dict[str, str] | None = None,
     runtime: str | None = None,
-    ingress_settings=None,
+    ingress_settings: functions_v2.ServiceConfig.IngressSettings | None = None,
     service_account_email: str | None = None,
     kms_key_name: str | None = None,
     vpc_connector: str | None = None,
-    vpc_connector_egress_settings=None,
+    vpc_connector_egress_settings: (
+        functions_v2.ServiceConfig.VpcConnectorEgressSettings | None
+    ) = None,
     docker_repository: str | None = None,
     build_service_account: str | None = None,
 ) -> functions_v2.Function:
@@ -98,6 +101,8 @@ def _create_matching_gcf_resource(
 
     func.service_config = functions_v2.ServiceConfig()
     func.service_config.uri = uri
+    if service is not None:
+        func.service_config.service = service
     func.service_config.ingress_settings = (
         ingress_settings
         if ingress_settings is not None
@@ -157,7 +162,7 @@ def client(
     )
 
 
-def test_find_reusable_cloud_function_endpoint_returns_uri_when_config_matches(
+def test_find_reusable_cloud_function_returns_deployed_info_when_config_matches(
     client, mock_gcf_client
 ):
     config = _create_sample_cloud_run_config(
@@ -168,11 +173,14 @@ def test_find_reusable_cloud_function_endpoint_returns_uri_when_config_matches(
     )
     mock_gcf_client.get_function.return_value = _create_matching_gcf_resource(config)
 
-    endpoint = client.find_reusable_cloud_function_endpoint(
+    deployed = client.find_reusable_cloud_function(
         "bigframes-test", expected_config=config
     )
 
-    assert endpoint == "https://example-cf.a.run.app"
+    assert deployed == cloud_function_client.DeployedCloudFunction(
+        uri="https://example-cf.a.run.app",
+        cloud_run_service="projects/test-project/locations/us-central1/services/bigframes-test",
+    )
 
 
 @pytest.mark.parametrize(
@@ -200,7 +208,7 @@ def test_find_reusable_cloud_function_endpoint_returns_uri_when_config_matches(
         ),
     ],
 )
-def test_find_reusable_cloud_function_endpoint_rejects_mismatched_config(
+def test_find_reusable_cloud_function_rejects_mismatched_config(
     client, mock_gcf_client, mismatched_overrides
 ):
     config = _create_sample_cloud_run_config(
@@ -214,24 +222,26 @@ def test_find_reusable_cloud_function_endpoint_rejects_mismatched_config(
     )
 
     with pytest.raises(ValueError, match="does not match the requested configuration"):
-        client.find_reusable_cloud_function_endpoint(
-            "bigframes-test", expected_config=config
-        )
+        client.find_reusable_cloud_function("bigframes-test", expected_config=config)
 
 
-def test_find_reusable_cloud_function_endpoint_waits_for_pending_uri(
-    client, mock_gcf_client
-):
+def test_find_reusable_cloud_function_waits_for_pending_uri(client, mock_gcf_client):
     config = _create_sample_cloud_run_config()
+    actual_run_service = "projects/123456/locations/us-central1/services/ready-svc"
     pending_fn = _create_matching_gcf_resource(config, uri="")
-    ready_fn = _create_matching_gcf_resource(config, uri="https://ready-cf.a.run.app")
+    ready_fn = _create_matching_gcf_resource(
+        config, uri="https://ready-cf.a.run.app", service=actual_run_service
+    )
     mock_gcf_client.get_function.side_effect = [pending_fn, ready_fn]
 
-    endpoint = client.find_reusable_cloud_function_endpoint(
+    deployed = client.find_reusable_cloud_function(
         "bigframes-test", expected_config=config
     )
 
-    assert endpoint == "https://ready-cf.a.run.app"
+    assert deployed == cloud_function_client.DeployedCloudFunction(
+        uri="https://ready-cf.a.run.app",
+        cloud_run_service=actual_run_service,
+    )
     assert mock_gcf_client.get_function.call_count == 2
 
 
@@ -264,11 +274,11 @@ def test_create_cloud_function_allows_own_retry_via_deploy_nonce(
         "bigframes.functions.cloud_function_client.requests.put",
         return_value=mock_put_resp,
     ):
-        endpoint = client.create_cloud_function(
+        deployed = client.create_cloud_function(
             "bigframes-test", config, maybe_reuse=False
         )
 
-    assert endpoint == "https://retried-own-cf.a.run.app"
+    assert deployed.uri == "https://retried-own-cf.a.run.app"
     assert len(captured_nonce["value"]) == 32
 
 
@@ -316,11 +326,11 @@ def test_create_cloud_function_adopts_matching_existing_on_reuse_true_conflict(
         "bigframes.functions.cloud_function_client.requests.put",
         return_value=mock_put_resp,
     ):
-        endpoint = client.create_cloud_function(
+        deployed = client.create_cloud_function(
             "bigframes-test", config, maybe_reuse=True
         )
 
-    assert endpoint == "https://concurrent-cf.a.run.app"
+    assert deployed.uri == "https://concurrent-cf.a.run.app"
 
 
 def test_create_cloud_function_rejects_mismatched_existing_on_reuse_true_conflict(
@@ -399,15 +409,13 @@ def test_create_cloud_function_validates_service_config_before_uploading_source(
         ),
     ],
 )
-def test_find_reusable_cloud_function_endpoint_validates_service_config_before_rpc(
+def test_find_reusable_cloud_function_validates_service_config_before_rpc(
     client, mock_gcf_client, config_kwargs, expected_msg
 ):
     config = _create_sample_cloud_run_config(**config_kwargs)
 
     with pytest.raises(ValueError, match=expected_msg):
-        client.find_reusable_cloud_function_endpoint(
-            "bigframes-test", expected_config=config
-        )
+        client.find_reusable_cloud_function("bigframes-test", expected_config=config)
 
     mock_gcf_client.get_function.assert_not_called()
 
@@ -482,3 +490,71 @@ def test_get_python_runtime_version():
         actual = cloud_function_client._get_python_runtime_version()
 
     assert actual == "python311"
+
+
+def test_create_cloud_function_returns_authoritative_cloud_run_service(
+    client, mock_gcf_client
+):
+    config = _create_sample_cloud_run_config()
+    actual_run_service = "projects/123456/locations/us-central1/services/bigframes-svc"
+    mock_gcf_client.generate_upload_url.return_value = _UPLOAD_URL_RESPONSE
+    mock_op = mock.MagicMock()
+    mock_op.result.return_value = _create_matching_gcf_resource(
+        config, uri="https://my-cf.a.run.app", service=actual_run_service
+    )
+    mock_gcf_client.create_function.return_value = mock_op
+    mock_put_resp = mock.MagicMock(status_code=200)
+
+    with mock.patch(
+        "bigframes.functions.cloud_function_client.requests.put",
+        return_value=mock_put_resp,
+    ):
+        deployed = client.create_cloud_function("bigframes-test", config)
+
+    assert deployed == cloud_function_client.DeployedCloudFunction(
+        uri="https://my-cf.a.run.app",
+        cloud_run_service=actual_run_service,
+    )
+
+
+def test_find_reusable_cloud_function_returns_authoritative_cloud_run_service(
+    client, mock_gcf_client
+):
+    config = _create_sample_cloud_run_config()
+    actual_run_service = "projects/123456/locations/us-central1/services/reused-svc"
+    mock_gcf_client.get_function.return_value = _create_matching_gcf_resource(
+        config, uri="https://reused-cf.a.run.app", service=actual_run_service
+    )
+
+    deployed = client.find_reusable_cloud_function(
+        "bigframes-test", expected_config=config
+    )
+
+    assert deployed == cloud_function_client.DeployedCloudFunction(
+        uri="https://reused-cf.a.run.app",
+        cloud_run_service=actual_run_service,
+    )
+
+
+def test_create_cloud_function_falls_back_to_constructed_cloud_run_service(
+    client, mock_gcf_client
+):
+    config = _create_sample_cloud_run_config()
+    mock_gcf_client.generate_upload_url.return_value = _UPLOAD_URL_RESPONSE
+    mock_op = mock.MagicMock()
+    mock_op.result.return_value = _create_matching_gcf_resource(
+        config, uri="https://my-cf.a.run.app", service=None
+    )
+    mock_gcf_client.create_function.return_value = mock_op
+    mock_put_resp = mock.MagicMock(status_code=200)
+
+    with mock.patch(
+        "bigframes.functions.cloud_function_client.requests.put",
+        return_value=mock_put_resp,
+    ):
+        deployed = client.create_cloud_function("bigframes-test", config)
+
+    assert deployed == cloud_function_client.DeployedCloudFunction(
+        uri="https://my-cf.a.run.app",
+        cloud_run_service="projects/test-project/locations/us-central1/services/bigframes-test",
+    )

@@ -151,7 +151,12 @@ def test_remote_function_reuse_false_skips_endpoint_lookup(
     func_session, mock_cf_client
 ):
     mock_cf_client.create_cloud_function.side_effect = (
-        lambda cf_name, spec, *, maybe_reuse=False: f"https://{cf_name}.a.run.app"
+        lambda cf_name, spec, *, maybe_reuse=False: (
+            cloud_function_client.DeployedCloudFunction(
+                uri=f"https://{cf_name}.a.run.app",
+                cloud_run_service=f"projects/test-project/locations/us-central1/services/{cf_name}",
+            )
+        )
     )
 
     def double(x: int) -> int:
@@ -162,7 +167,7 @@ def test_remote_function_reuse_false_skips_endpoint_lookup(
         cloud_function_service_account="alice-sa@test-project.iam.gserviceaccount.com",
     )(double)
 
-    mock_cf_client.find_reusable_cloud_function_endpoint.assert_not_called()
+    mock_cf_client.find_reusable_cloud_function.assert_not_called()
     mock_cf_client.create_cloud_function.assert_called_once()
     _, kwargs = mock_cf_client.create_cloud_function.call_args
     assert kwargs["maybe_reuse"] is False
@@ -177,7 +182,10 @@ def test_remote_function_reuse_false_retries_with_new_suffix_on_already_exists(
         created_names.append(cf_name)
         if len(created_names) == 1:
             raise google.api_core.exceptions.AlreadyExists("colliding foreign fn")
-        return f"https://{cf_name}.a.run.app"
+        return cloud_function_client.DeployedCloudFunction(
+            uri=f"https://{cf_name}.a.run.app",
+            cloud_run_service=f"projects/test-project/locations/us-central1/services/{cf_name}",
+        )
 
     mock_cf_client.create_cloud_function.side_effect = fake_create
 
@@ -223,7 +231,12 @@ def test_remote_function_reuse_false_not_deterministic_under_random_seed(
     func_session, mock_cf_client
 ):
     mock_cf_client.create_cloud_function.side_effect = (
-        lambda cf_name, spec, *, maybe_reuse=False: f"https://{cf_name}.a.run.app"
+        lambda cf_name, spec, *, maybe_reuse=False: (
+            cloud_function_client.DeployedCloudFunction(
+                uri=f"https://{cf_name}.a.run.app",
+                cloud_run_service=f"projects/test-project/locations/us-central1/services/{cf_name}",
+            )
+        )
     )
     generated = set()
 
@@ -245,8 +258,9 @@ def test_remote_function_reuse_false_not_deterministic_under_random_seed(
 def test_remote_function_reuse_true_passes_expected_config(
     func_session, mock_cf_client
 ):
-    mock_cf_client.find_reusable_cloud_function_endpoint.return_value = (
-        "https://existing.a.run.app"
+    mock_cf_client.find_reusable_cloud_function.return_value = cloud_function_client.DeployedCloudFunction(
+        uri="https://existing.a.run.app",
+        cloud_run_service="projects/test-project/locations/us-central1/services/existing",
     )
 
     def add_one(x: int) -> int:
@@ -258,8 +272,8 @@ def test_remote_function_reuse_true_passes_expected_config(
         cloud_function_service_account="alice-sa@test-project.iam.gserviceaccount.com",
     )(add_one)
 
-    mock_cf_client.find_reusable_cloud_function_endpoint.assert_called_once()
-    _, kwargs = mock_cf_client.find_reusable_cloud_function_endpoint.call_args
+    mock_cf_client.find_reusable_cloud_function.assert_called_once()
+    _, kwargs = mock_cf_client.find_reusable_cloud_function.call_args
     assert isinstance(kwargs["expected_config"], func_specs.CloudRunFunctionConfig)
     mock_cf_client.create_cloud_function.assert_not_called()
 
@@ -328,8 +342,9 @@ def test_remote_function_rejects_vpc_egress_without_connector(func_session):
 def test_remote_function_defaults_none_ingress_with_warning(
     func_session, mock_cf_client
 ):
-    mock_cf_client.find_reusable_cloud_function_endpoint.return_value = (
-        "https://existing.a.run.app"
+    mock_cf_client.find_reusable_cloud_function.return_value = cloud_function_client.DeployedCloudFunction(
+        uri="https://existing.a.run.app",
+        cloud_run_service="projects/test-project/locations/us-central1/services/existing",
     )
 
     def add_one(x: int) -> int:
@@ -341,7 +356,7 @@ def test_remote_function_defaults_none_ingress_with_warning(
             cloud_function_ingress_settings=None,
         )(add_one)
 
-    _, kwargs = mock_cf_client.find_reusable_cloud_function_endpoint.call_args
+    _, kwargs = mock_cf_client.find_reusable_cloud_function.call_args
     assert kwargs["expected_config"].ingress_settings == "internal-only"
 
 
@@ -436,3 +451,79 @@ def test_sqlglot_remote_function_op_escapes_routine_ref():
     compiled = sg_sql.to_sql(sge.func(fn_name, sg_sql.literal(1)))
 
     assert compiled == r"`my-proj`.`ds\` ; DROP TABLE t; --`.`fn`(1)"
+
+
+def test_remote_function_passes_cloud_run_service_and_created_false_when_reusing_cf(
+    func_session, mock_bq_client, mock_cf_client
+):
+    service_path = "projects/123456/locations/us-central1/services/reused-svc"
+    mock_cf_client.find_reusable_cloud_function.return_value = (
+        cloud_function_client.DeployedCloudFunction(
+            uri="https://existing.a.run.app",
+            cloud_run_service=service_path,
+        )
+    )
+
+    def my_fn(x: int) -> int:
+        return x + 1
+
+    func_session.remote_function(
+        reuse=True,
+        name="reused_fn",
+        cloud_function_service_account="alice-sa@test-project.iam.gserviceaccount.com",
+    )(my_fn)
+
+    _, kwargs = mock_bq_client.create_bq_remote_function.call_args
+    assert kwargs["cloud_run_service"] == service_path
+    assert kwargs["cloud_function_created"] is False
+
+
+def test_remote_function_passes_cloud_run_service_and_created_true_when_recreating_cf(
+    func_session, mock_bq_client, mock_cf_client
+):
+    service_path = "projects/123456/locations/us-central1/services/recreated-svc"
+    mock_cf_client.find_reusable_cloud_function.return_value = None
+    mock_cf_client.create_cloud_function.return_value = (
+        cloud_function_client.DeployedCloudFunction(
+            uri="https://recreated.a.run.app",
+            cloud_run_service=service_path,
+        )
+    )
+
+    def my_fn(x: int) -> int:
+        return x + 1
+
+    func_session.remote_function(
+        reuse=True,
+        name="reused_fn",
+        cloud_function_service_account="alice-sa@test-project.iam.gserviceaccount.com",
+    )(my_fn)
+
+    _, kwargs = mock_bq_client.create_bq_remote_function.call_args
+    assert kwargs["cloud_run_service"] == service_path
+    assert kwargs["cloud_function_created"] is True
+
+
+def test_remote_function_passes_cloud_run_service_and_created_true_when_reuse_false(
+    func_session, mock_bq_client, mock_cf_client
+):
+    service_path = "projects/123456/locations/us-central1/services/fresh-svc"
+    mock_cf_client.create_cloud_function.return_value = (
+        cloud_function_client.DeployedCloudFunction(
+            uri="https://fresh.a.run.app",
+            cloud_run_service=service_path,
+        )
+    )
+
+    def my_fn(x: int) -> int:
+        return x + 1
+
+    func_session.remote_function(
+        reuse=False,
+        name="fresh_fn",
+        cloud_function_service_account="alice-sa@test-project.iam.gserviceaccount.com",
+    )(my_fn)
+
+    _, kwargs = mock_bq_client.create_bq_remote_function.call_args
+    assert kwargs["cloud_run_service"] == service_path
+    assert kwargs["cloud_function_created"] is True

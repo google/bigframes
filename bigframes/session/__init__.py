@@ -85,6 +85,8 @@ from bigframes.session import bigquery_session, executor, proxy_executor
 
 # Avoid circular imports.
 if typing.TYPE_CHECKING:
+    import google.cloud.run_v2
+
     import bigframes.dataframe as dataframe
     import bigframes.series
     import bigframes.streaming.dataframe as streaming_dataframe
@@ -321,6 +323,7 @@ class Session(
             bq_connection_manager=bigframes.clients.BqConnectionManager(
                 self._clients_provider.bqconnectionclient,
                 self._clients_provider.resourcemanagerclient,
+                cloud_run_client=self._clients_provider.cloudrunclient,
             ),
             cloud_functions_client=self._clients_provider.cloudfunctionsclient,
             publisher=self._publisher,
@@ -407,6 +410,10 @@ class Session(
         return self._clients_provider.cloudfunctionsclient
 
     @property
+    def cloudrunclient(self) -> google.cloud.run_v2.ServicesClient:
+        return self._clients_provider.cloudrunclient
+
+    @property
     def resourcemanagerclient(self):
         return self._clients_provider.resourcemanagerclient
 
@@ -416,7 +423,9 @@ class Session(
     def bqconnectionmanager(self):
         if not self._skip_bq_connection_check and not self._bq_connection_manager:
             self._bq_connection_manager = bigframes.clients.BqConnectionManager(
-                self.bqconnectionclient, self.resourcemanagerclient
+                self.bqconnectionclient,
+                self.resourcemanagerclient,
+                cloud_run_client=self.cloudrunclient,
             )
         return self._bq_connection_manager
 
@@ -1826,18 +1835,18 @@ class Session(
             * BigQuery Data Editor (roles/bigquery.dataEditor)
             * BigQuery Connection Admin (roles/bigquery.connectionAdmin)
             * Cloud Functions Developer (roles/cloudfunctions.developer)
+            * Cloud Run Admin (roles/run.admin) or Cloud Functions Admin (roles/cloudfunctions.admin) (Required to grant ``roles/run.invoker`` on the deployed Cloud Run service unless IAM is pre-configured with ``skip_bq_connection_check=True``.)
             * Service Account User (roles/iam.serviceAccountUser) on the service account `PROJECT_NUMBER-compute@developer.gserviceaccount.com`
             * Storage Object Viewer (roles/storage.objectViewer)
-            * Project IAM Admin (roles/resourcemanager.projectIamAdmin) (Only required if the bigquery connection being used is not pre-created and is created dynamically with user credentials.)
 
-        3. Either the user has setIamPolicy privilege on the project, or a BigQuery connection is pre-created with necessary IAM role set:
+        3. Either the user has ``run.services.setIamPolicy`` privilege on the deployed Cloud Run service, or a BigQuery connection is pre-created with necessary IAM role set:
 
             1. To create a connection, follow https://cloud.google.com/bigquery/docs/reference/standard-sql/remote-functions#create_a_connection
             2. To set up IAM, follow https://cloud.google.com/bigquery/docs/reference/standard-sql/remote-functions#grant_permission_on_function
 
                Alternatively, the IAM could also be setup via the gcloud CLI:
 
-               `$ gcloud projects add-iam-policy-binding PROJECT_ID --member="serviceAccount:CONNECTION_SERVICE_ACCOUNT_ID" --role="roles/run.invoker"`.
+               `$ gcloud run services add-iam-policy-binding SERVICE_NAME --region=REGION --member="serviceAccount:CONNECTION_SERVICE_ACCOUNT_ID" --role="roles/run.invoker"`.
 
         Args:
             input_types (type or sequence(type), Optional):
@@ -1860,7 +1869,7 @@ class Session(
             bigquery_connection (str, Optional):
                 Name of the BigQuery connection. You should either have the
                 connection already created in the `location` you have chosen, or
-                you should have the Project IAM Admin role to enable the service
+                you should have the BigQuery Connection Admin role to enable the service
                 to create the connection for you if you need it. If this parameter is
                 not provided then the BigQuery connection from the session is used.
             reuse (bool, Optional):

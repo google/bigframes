@@ -21,13 +21,14 @@ import secrets
 import shutil
 import sys
 import tempfile
+import threading
 import types
 from typing import cast
 
 import google.api_core.exceptions
 import google.api_core.retry
 import requests
-from google.cloud import functions_v2, run_v2
+from google.cloud import functions_v2, resourcemanager_v3, run_v2
 
 import bigframes.formatting_helpers as bf_formatting
 from bigframes.functions import function_template as bff_template
@@ -67,6 +68,15 @@ def _get_python_runtime_version() -> str:
 def _has_deploy_nonce(function: functions_v2.Function, deploy_nonce: str) -> bool:
     """Return True if the Cloud Function carries our per-call deploy nonce."""
     return (function.labels or {}).get(_DEPLOY_NONCE_LABEL_KEY) == deploy_nonce
+
+
+def _parse_project_number(project_name: str) -> str | None:
+    """Extract the numeric project number from ``projects/<number>``, or return None."""
+    parsed = resourcemanager_v3.ProjectsClient.parse_project_path(project_name)
+    project_number = parsed.get("project", "")
+    if project_number.isascii() and project_number.isdigit():
+        return project_number
+    return None
 
 
 def _generate_cloud_function_code(
@@ -124,10 +134,14 @@ class CloudFunctionClient:
         gcp_project_id: str,
         cf_location: str,
         cloud_functions_client: functions_v2.FunctionServiceClient,
+        cloud_resource_manager_client: resourcemanager_v3.ProjectsClient | None = None,
     ) -> None:
         self._gcp_project_id = gcp_project_id
         self._cf_location = cf_location
         self._cloud_functions_client = cloud_functions_client
+        self._cloud_resource_manager_client = cloud_resource_manager_client
+        self._project_number_lock = threading.Lock()
+        self._gcp_project_number: str | None = None
 
     def get_cloud_function_fully_qualified_parent(self) -> str:
         """Get the fully qualified parent for a cloud function."""
@@ -152,69 +166,141 @@ class CloudFunctionClient:
 
     def _matches_build_config(
         self,
-        build_config: functions_v2.BuildConfig,
-        config: func_specs.CloudRunFunctionConfig,
+        existing_config: functions_v2.BuildConfig,
+        requested_config: func_specs.CloudRunFunctionConfig,
     ) -> bool:
         """Verify runtime and build-time fields on an existing BuildConfig."""
-        if build_config.runtime != _get_python_runtime_version():
+        if existing_config.runtime != _get_python_runtime_version():
             return False
-        if config.docker_repository is not None:
-            if build_config.docker_repository != config.docker_repository:
+        if requested_config.docker_repository is not None:
+            if existing_config.docker_repository != requested_config.docker_repository:
                 return False
-        if config.cloud_build_service_account is not None:
+        # Only verify the Cloud Build SA when explicitly requested. Unlike the
+        # runtime SA, Cloud Build's server-side default is only used at build
+        # time rather than during function execution.
+        if requested_config.cloud_build_service_account is not None:
             expected_build_sa = self._canonical_cloud_build_service_account(
-                config.cloud_build_service_account
+                requested_config.cloud_build_service_account
             )
-            if build_config.service_account != expected_build_sa:
+            if existing_config.service_account != expected_build_sa:
                 return False
         return True
 
+    def _request_project_number(self) -> str:
+        """Query Cloud Resource Manager for the numeric project number."""
+        if self._cloud_resource_manager_client is None:
+            raise bf_formatting.create_exception_with_feedback_link(
+                RuntimeError,
+                f"Failed to fetch project number for project '{self._gcp_project_id}' "
+                "to verify the default Compute Engine service account on an existing "
+                "Cloud Function: Cloud Resource Manager client is not configured. "
+                "Specify an explicit cloud_function_service_account email or pass "
+                "reuse=False to deploy a new Cloud Function.",
+            )
+
+        project_path = resourcemanager_v3.ProjectsClient.project_path(
+            self._gcp_project_id
+        )
+        try:
+            project = self._cloud_resource_manager_client.get_project(name=project_path)
+        except Exception as exc:
+            raise bf_formatting.create_exception_with_feedback_link(
+                RuntimeError,
+                f"Failed to fetch project number for project '{self._gcp_project_id}' "
+                "to verify that the existing Cloud Function uses the project's default "
+                "Compute Engine service account. "
+                "Ensure the Cloud Resource Manager API "
+                "(cloudresourcemanager.googleapis.com) is enabled and you have the "
+                "'resourcemanager.projects.get' IAM permission, or specify an explicit "
+                "cloud_function_service_account email or pass reuse=False. "
+                f"Original error: {exc}",
+            ) from exc
+
+        project_number = _parse_project_number(project.name)
+        if project_number is None:
+            raise bf_formatting.create_exception_with_feedback_link(
+                RuntimeError,
+                f"Failed to parse project number from Cloud Resource Manager response "
+                f"name {project.name!r} for project '{self._gcp_project_id}' while "
+                "verifying the default Compute Engine service account. "
+                "Specify an explicit cloud_function_service_account email or pass "
+                "reuse=False.",
+            )
+        return project_number
+
+    def _get_project_number(self) -> str:
+        """Fetch and cache the numeric GCP project number for ``self._gcp_project_id``."""
+        with self._project_number_lock:
+            if self._gcp_project_number is None:
+                self._gcp_project_number = self._request_project_number()
+            return self._gcp_project_number
+
     def _matches_service_config(
         self,
-        service_config: functions_v2.ServiceConfig,
-        config: func_specs.CloudRunFunctionConfig,
+        existing_config: functions_v2.ServiceConfig,
+        requested_config: func_specs.CloudRunFunctionConfig,
     ) -> bool:
         """Verify security-critical runtime fields on an existing ServiceConfig."""
-        expected_ingress = _INGRESS_SETTINGS_MAP.get(config.ingress_settings)
+        expected_ingress = _INGRESS_SETTINGS_MAP.get(requested_config.ingress_settings)
         if (
             expected_ingress is None
-            or service_config.ingress_settings != expected_ingress
+            or existing_config.ingress_settings != expected_ingress
         ):
             return False
 
-        if config.cloud_run_service_account is not None:
-            if service_config.service_account_email != config.cloud_run_service_account:
-                return False
-
-        if config.vpc_connector is not None:
-            if service_config.vpc_connector != config.vpc_connector:
+        if requested_config.vpc_connector is not None:
+            if existing_config.vpc_connector != requested_config.vpc_connector:
                 return False
             expected_egress = _VPC_EGRESS_SETTINGS_MAP.get(
-                config.vpc_connector_egress_settings
+                requested_config.vpc_connector_egress_settings
             )
             if (
                 expected_egress is None
-                or service_config.vpc_connector_egress_settings != expected_egress
+                or existing_config.vpc_connector_egress_settings != expected_egress
             ):
                 return False
-        elif service_config.vpc_connector:
+        elif existing_config.vpc_connector:
             return False
+
+        if requested_config.cloud_run_service_account is not None:
+            if (
+                existing_config.service_account_email
+                != requested_config.cloud_run_service_account
+            ):
+                return False
+        elif existing_config.service_account_email:
+            # The user uses "default" for cloud_run_service_account, but the
+            # existing function's service account email is not empty. Therefore,
+            # we fetch the project number to deduce the default service account
+            # email and validate.
+            expected_sa = (
+                f"{self._get_project_number()}-compute@developer.gserviceaccount.com"
+            )
+            if existing_config.service_account_email != expected_sa:
+                return False
 
         return True
 
     def _matches_cloud_function_config(
         self,
-        existing: functions_v2.Function,
-        config: func_specs.CloudRunFunctionConfig,
+        existing_function: functions_v2.Function,
+        requested_config: func_specs.CloudRunFunctionConfig,
     ) -> bool:
         """Verify security-critical and runtime fields on an existing Cloud Function."""
-        if existing.service_config is None or existing.build_config is None:
+        if (
+            existing_function.service_config is None
+            or existing_function.build_config is None
+        ):
             return False
-        if (existing.kms_key_name or None) != (config.kms_key_name or None):
+        if (existing_function.kms_key_name or None) != (
+            requested_config.kms_key_name or None
+        ):
             return False
         return self._matches_build_config(
-            existing.build_config, config
-        ) and self._matches_service_config(existing.service_config, config)
+            existing_function.build_config, requested_config
+        ) and self._matches_service_config(
+            existing_function.service_config, requested_config
+        )
 
     def get_cloud_function(self, name: str) -> functions_v2.Function | None:
         """Fetch a Cloud Function resource if it exists, otherwise return None."""

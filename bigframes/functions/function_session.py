@@ -26,7 +26,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, Literal, cast
 
 import google.api_core.exceptions
-from google.cloud import bigquery, functions_v2
+from google.cloud import bigquery, functions_v2, resourcemanager_v3
 
 import bigframes.exceptions as bfe
 import bigframes.formatting_helpers as bf_formatting
@@ -219,7 +219,8 @@ class FunctionSession:
         default_connection: str,
         session_id: str,
         manage_connections: bool,
-    ):
+        cloud_resource_manager_client: resourcemanager_v3.ProjectsClient | None = None,
+    ) -> None:
         self._temp_cloud_functions: set[str] = set()
         self._temp_remote_functions: set[bigquery.RoutineReference] = set()
 
@@ -239,6 +240,7 @@ class FunctionSession:
             gcp_project_id=gcp_project_id,
             cf_location=gcf_location_from_bq_location(location),
             cloud_functions_client=cloud_functions_client,
+            cloud_resource_manager_client=cloud_resource_manager_client,
         )
         self._dataset_manager: anonymous_dataset.AnonymousDatasetManager = (
             dataset_manager

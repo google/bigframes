@@ -335,6 +335,7 @@ class Session(
                 cloud_run_client=self._clients_provider.cloudrunclient,
             ),
             cloud_functions_client=self._clients_provider.cloudfunctionsclient,
+            cloud_resource_manager_client=self._clients_provider.resourcemanagerclient,
             publisher=self._publisher,
             dataset_manager=self._anon_dataset_manager,
             default_connection=self._bq_connection,

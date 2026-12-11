@@ -17,7 +17,7 @@ import unittest.mock as mock
 
 import google.api_core.exceptions
 import pytest
-from google.cloud import functions_v2
+from google.cloud import functions_v2, resourcemanager_v3
 
 from bigframes.functions import cloud_function_client
 from bigframes.functions import specs as func_specs
@@ -152,13 +152,24 @@ def mock_gcf_client() -> mock.MagicMock:
 
 
 @pytest.fixture
+def mock_resourcemanager_client() -> mock.MagicMock:
+    rm_client = mock.create_autospec(resourcemanager_v3.ProjectsClient, instance=True)
+    rm_client.get_project.return_value = resourcemanager_v3.Project(
+        name="projects/123456789012"
+    )
+    return rm_client
+
+
+@pytest.fixture
 def client(
     mock_gcf_client: mock.MagicMock,
+    mock_resourcemanager_client: mock.MagicMock,
 ) -> cloud_function_client.CloudFunctionClient:
     return cloud_function_client.CloudFunctionClient(
         gcp_project_id="test-project",
         cf_location="us-central1",
         cloud_functions_client=mock_gcf_client,
+        cloud_resource_manager_client=mock_resourcemanager_client,
     )
 
 
@@ -573,3 +584,259 @@ def test_upload_cloud_function_source_sets_timeout(client, mock_gcf_client):
 
     mock_put.assert_called_once()
     assert mock_put.call_args.kwargs["timeout"] == (10, 60)
+
+
+def test_find_reusable_cloud_function_matches_default_service_account(
+    client, mock_gcf_client, mock_resourcemanager_client
+):
+    config = _create_sample_cloud_run_config(cloud_run_service_account=None)
+    mock_gcf_client.get_function.return_value = _create_matching_gcf_resource(
+        config,
+        service_account_email="123456789012-compute@developer.gserviceaccount.com",
+    )
+
+    deployed = client.find_reusable_cloud_function(
+        "bigframes-test", expected_config=config
+    )
+
+    assert deployed == cloud_function_client.DeployedCloudFunction(
+        uri="https://example-cf.a.run.app",
+        cloud_run_service="projects/test-project/locations/us-central1/services/bigframes-test",
+    )
+    mock_resourcemanager_client.get_project.assert_called_once_with(
+        name="projects/test-project"
+    )
+
+
+def test_find_reusable_cloud_function_caches_project_number_across_calls(
+    client, mock_gcf_client, mock_resourcemanager_client
+):
+    config = _create_sample_cloud_run_config(cloud_run_service_account=None)
+    mock_gcf_client.get_function.return_value = _create_matching_gcf_resource(
+        config,
+        service_account_email="123456789012-compute@developer.gserviceaccount.com",
+    )
+
+    client.find_reusable_cloud_function("bigframes-test", expected_config=config)
+    client.find_reusable_cloud_function("bigframes-test", expected_config=config)
+
+    mock_resourcemanager_client.get_project.assert_called_once_with(
+        name="projects/test-project"
+    )
+
+
+def test_find_reusable_cloud_function_skips_project_lookup_for_explicit_service_account(
+    client, mock_gcf_client, mock_resourcemanager_client
+):
+    config = _create_sample_cloud_run_config(
+        cloud_run_service_account="alice-sa@test-project.iam.gserviceaccount.com"
+    )
+    mock_gcf_client.get_function.return_value = _create_matching_gcf_resource(config)
+
+    client.find_reusable_cloud_function("bigframes-test", expected_config=config)
+
+    mock_resourcemanager_client.get_project.assert_not_called()
+
+
+def test_find_reusable_cloud_function_matches_empty_sa_for_default_without_lookup(
+    client, mock_gcf_client, mock_resourcemanager_client
+):
+    config = _create_sample_cloud_run_config(cloud_run_service_account=None)
+    mock_gcf_client.get_function.return_value = _create_matching_gcf_resource(
+        config,
+        service_account_email="",
+    )
+
+    deployed = client.find_reusable_cloud_function(
+        "bigframes-test", expected_config=config
+    )
+
+    assert deployed == cloud_function_client.DeployedCloudFunction(
+        uri="https://example-cf.a.run.app",
+        cloud_run_service="projects/test-project/locations/us-central1/services/bigframes-test",
+    )
+    mock_resourcemanager_client.get_project.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "mismatched_sa",
+    [
+        pytest.param(
+            "attacker@test-project.iam.gserviceaccount.com",
+            id="custom_service_account",
+        ),
+        pytest.param(
+            "999999999999-compute@developer.gserviceaccount.com",
+            id="other_project_default_service_account",
+        ),
+    ],
+)
+def test_find_reusable_cloud_function_rejects_mismatched_default_service_account(
+    client, mock_gcf_client, mismatched_sa
+):
+    config = _create_sample_cloud_run_config(cloud_run_service_account=None)
+    mock_gcf_client.get_function.return_value = _create_matching_gcf_resource(
+        config,
+        service_account_email=mismatched_sa,
+    )
+
+    with pytest.raises(ValueError, match="does not match the requested configuration"):
+        client.find_reusable_cloud_function("bigframes-test", expected_config=config)
+
+
+def test_find_reusable_cloud_function_raises_when_project_number_fetch_fails(
+    client, mock_gcf_client, mock_resourcemanager_client
+):
+    config = _create_sample_cloud_run_config(cloud_run_service_account=None)
+    mock_gcf_client.get_function.return_value = _create_matching_gcf_resource(
+        config,
+        service_account_email="123456789012-compute@developer.gserviceaccount.com",
+    )
+    mock_resourcemanager_client.get_project.side_effect = (
+        google.api_core.exceptions.PermissionDenied("missing permission")
+    )
+
+    with pytest.raises(
+        RuntimeError,
+        match="Failed to fetch project number.*resourcemanager\\.projects\\.get",
+    ) as exc_info:
+        client.find_reusable_cloud_function("bigframes-test", expected_config=config)
+
+    assert isinstance(
+        exc_info.value.__cause__, google.api_core.exceptions.PermissionDenied
+    )
+
+
+def test_find_reusable_cloud_function_raises_when_resource_manager_client_missing(
+    mock_gcf_client,
+):
+    client_without_rm = cloud_function_client.CloudFunctionClient(
+        gcp_project_id="test-project",
+        cf_location="us-central1",
+        cloud_functions_client=mock_gcf_client,
+    )
+    config = _create_sample_cloud_run_config(cloud_run_service_account=None)
+    mock_gcf_client.get_function.return_value = _create_matching_gcf_resource(
+        config,
+        service_account_email="123456789012-compute@developer.gserviceaccount.com",
+    )
+
+    with pytest.raises(
+        RuntimeError, match="Cloud Resource Manager client is not configured"
+    ):
+        client_without_rm.find_reusable_cloud_function(
+            "bigframes-test", expected_config=config
+        )
+
+
+@pytest.mark.parametrize(
+    "bad_project_name",
+    [
+        pytest.param("", id="empty"),
+        pytest.param("projects/not-a-number", id="non_numeric"),
+        pytest.param("invalid-format", id="wrong_prefix"),
+    ],
+)
+def test_find_reusable_cloud_function_raises_when_project_name_unparseable(
+    client, mock_gcf_client, mock_resourcemanager_client, bad_project_name
+):
+    config = _create_sample_cloud_run_config(cloud_run_service_account=None)
+    mock_gcf_client.get_function.return_value = _create_matching_gcf_resource(
+        config,
+        service_account_email="123456789012-compute@developer.gserviceaccount.com",
+    )
+    mock_resourcemanager_client.get_project.return_value = resourcemanager_v3.Project(
+        name=bad_project_name
+    )
+
+    with pytest.raises(RuntimeError, match="Failed to parse project number"):
+        client.find_reusable_cloud_function("bigframes-test", expected_config=config)
+
+
+def test_create_cloud_function_rejects_mismatched_default_sa_on_reuse_true_conflict(
+    client, mock_gcf_client
+):
+    config = _create_sample_cloud_run_config(cloud_run_service_account=None)
+    mock_gcf_client.generate_upload_url.return_value = _UPLOAD_URL_RESPONSE
+    mock_gcf_client.create_function.side_effect = (
+        google.api_core.exceptions.AlreadyExists("pre-created with custom SA")
+    )
+    mock_gcf_client.get_function.return_value = _create_matching_gcf_resource(
+        config,
+        uri="https://hijacked-cf.a.run.app",
+        service_account_email="attacker@test-project.iam.gserviceaccount.com",
+        labels={},
+    )
+    mock_put_resp = mock.MagicMock(status_code=200)
+
+    with (
+        mock.patch(
+            "bigframes.functions.cloud_function_client.requests.put",
+            return_value=mock_put_resp,
+        ),
+        pytest.raises(google.api_core.exceptions.AlreadyExists),
+    ):
+        client.create_cloud_function("bigframes-test", config, maybe_reuse=True)
+
+
+def test_create_cloud_function_adopts_matching_default_sa_on_reuse_true_conflict(
+    client, mock_gcf_client, mock_resourcemanager_client
+):
+    config = _create_sample_cloud_run_config(cloud_run_service_account=None)
+    mock_gcf_client.generate_upload_url.return_value = _UPLOAD_URL_RESPONSE
+    mock_gcf_client.create_function.side_effect = (
+        google.api_core.exceptions.AlreadyExists("concurrent worker created")
+    )
+    mock_gcf_client.get_function.return_value = _create_matching_gcf_resource(
+        config,
+        uri="https://concurrent-cf.a.run.app",
+        service_account_email="123456789012-compute@developer.gserviceaccount.com",
+        labels={cloud_function_client._DEPLOY_NONCE_LABEL_KEY: "other-worker-nonce"},
+    )
+    mock_put_resp = mock.MagicMock(status_code=200)
+
+    with mock.patch(
+        "bigframes.functions.cloud_function_client.requests.put",
+        return_value=mock_put_resp,
+    ):
+        deployed = client.create_cloud_function(
+            "bigframes-test", config, maybe_reuse=True
+        )
+
+    assert deployed.uri == "https://concurrent-cf.a.run.app"
+    mock_resourcemanager_client.get_project.assert_called_once_with(
+        name="projects/test-project"
+    )
+
+
+def test_create_cloud_function_fails_closed_when_project_lookup_fails_on_reuse_conflict(
+    client, mock_gcf_client, mock_resourcemanager_client
+):
+    config = _create_sample_cloud_run_config(cloud_run_service_account=None)
+    mock_gcf_client.generate_upload_url.return_value = _UPLOAD_URL_RESPONSE
+    mock_gcf_client.create_function.side_effect = (
+        google.api_core.exceptions.AlreadyExists("concurrent worker created")
+    )
+    mock_gcf_client.get_function.return_value = _create_matching_gcf_resource(
+        config,
+        uri="https://concurrent-cf.a.run.app",
+        service_account_email="123456789012-compute@developer.gserviceaccount.com",
+        labels={cloud_function_client._DEPLOY_NONCE_LABEL_KEY: "other-worker-nonce"},
+    )
+    mock_resourcemanager_client.get_project.side_effect = (
+        google.api_core.exceptions.PermissionDenied("missing permission")
+    )
+    mock_put_resp = mock.MagicMock(status_code=200)
+
+    with (
+        mock.patch(
+            "bigframes.functions.cloud_function_client.requests.put",
+            return_value=mock_put_resp,
+        ),
+        pytest.raises(RuntimeError, match="Failed to fetch project number") as exc_info,
+    ):
+        client.create_cloud_function("bigframes-test", config, maybe_reuse=True)
+
+    assert isinstance(
+        exc_info.value.__cause__, google.api_core.exceptions.PermissionDenied
+    )

@@ -19,7 +19,7 @@ from collections.abc import Iterator
 import bigframes_vendored.sqlglot.expressions as sge
 import google.api_core.exceptions
 import pytest
-from google.cloud import bigquery, functions_v2
+from google.cloud import bigquery, functions_v2, resourcemanager_v3
 
 import bigframes.operations as ops
 from bigframes.core.compile.sqlglot import sql as sg_sql
@@ -145,6 +145,47 @@ def test_function_session_init_converts_bq_location_for_cloud_function_client():
 
     assert func_session._cloud_function_client._cf_location == "us-central1"
     assert func_session._bq_routine_client._bq_location == "US"
+
+
+def test_function_session_init_forwards_cloud_resource_manager_client():
+    bq_client = mock.create_autospec(bigquery.Client, instance=True)
+    bq_connection_manager = mock.MagicMock()
+    cloud_functions_client = mock.create_autospec(
+        functions_v2.FunctionServiceClient, instance=True
+    )
+    cloud_resource_manager_client = mock.create_autospec(
+        resourcemanager_v3.ProjectsClient, instance=True
+    )
+    publisher = mock.MagicMock()
+    dataset_manager = mock.MagicMock()
+
+    func_session = function_session.FunctionSession(
+        gcp_project_id="test-project",
+        location="US",
+        bq_client=bq_client,
+        bq_connection_manager=bq_connection_manager,
+        cloud_functions_client=cloud_functions_client,
+        cloud_resource_manager_client=cloud_resource_manager_client,
+        publisher=publisher,
+        dataset_manager=dataset_manager,
+        default_connection="bigframes-default-connection",
+        session_id="session123",
+        manage_connections=True,
+    )
+
+    assert (
+        func_session._cloud_function_client._cloud_resource_manager_client
+        is cloud_resource_manager_client
+    )
+
+
+def test_session_wires_resourcemanager_client_to_cloud_function_client():
+    session = mocks.create_bigquery_session()
+
+    assert (
+        session._function_session._cloud_function_client._cloud_resource_manager_client
+        is session.resourcemanagerclient
+    )
 
 
 def test_remote_function_reuse_false_skips_endpoint_lookup(

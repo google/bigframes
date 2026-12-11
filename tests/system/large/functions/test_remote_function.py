@@ -28,7 +28,7 @@ import google.cloud.exceptions
 import pandas
 import pytest
 import test_utils.prefixer
-from google.cloud import bigquery, functions_v2, storage
+from google.cloud import bigquery, functions_v2, resourcemanager_v3, storage
 
 import bigframes
 import bigframes.dataframe
@@ -1339,6 +1339,60 @@ def test_remote_function_via_session_custom_build_sa(
         cleanup_function_assets(
             double_num, rf_session.bqclient, rf_session.cloudfunctionsclient
         )
+
+
+@pytest.mark.flaky(retries=2, delay=120)
+def test_remote_function_default_sa_reuse(session, scalars_dfs, dataset_id):
+    def double_num(x):
+        return x if x is None else x + x
+
+    project = session.resourcemanagerclient.get_project(
+        name=resourcemanager_v3.ProjectsClient.project_path(session.bqclient.project)
+    )
+    expected_default_sa = (
+        f"{project.name.split('/')[-1]}-compute@developer.gserviceaccount.com"
+    )
+    scalars_df, scalars_pandas_df = scalars_dfs
+    bf_col = scalars_df["int64_col"]
+    pd_col = scalars_pandas_df["int64_col"]
+    pd_result = pd_col.to_frame().assign(
+        result=pd_col.apply(lambda x: x if pandas.isna(x) else x + x)
+    )
+    double_uniq, double_uniq_dir = make_uniq_udf(double_num)
+
+    def deploy_default_sa():
+        return session.remote_function(
+            input_types=[int],
+            output_type=int,
+            dataset=dataset_id,
+            reuse=True,
+            cloud_function_service_account="default",
+        )(double_uniq)
+
+    deployed = []
+    try:
+        remote_1 = deploy_default_sa()
+        deployed.append(remote_1)
+        gcf = session.cloudfunctionsclient.get_function(
+            name=remote_1.bigframes_cloud_function
+        )
+        remote_2 = deploy_default_sa()
+        if (
+            remote_2.bigframes_cloud_function != remote_1.bigframes_cloud_function
+            or remote_2.bigframes_bigquery_function
+            != remote_1.bigframes_bigquery_function
+        ):
+            deployed.append(remote_2)
+        bf_result = bf_col.to_frame().assign(result=bf_col.apply(remote_2)).to_pandas()
+    finally:
+        for fn in deployed:
+            cleanup_function_assets(fn, session.bqclient, session.cloudfunctionsclient)
+        shutil.rmtree(double_uniq_dir, ignore_errors=True)
+
+    assert gcf.service_config.service_account_email == expected_default_sa
+    assert remote_2.bigframes_cloud_function == remote_1.bigframes_cloud_function
+    assert remote_2.bigframes_bigquery_function == remote_1.bigframes_bigquery_function
+    assert_frame_equal(bf_result, pd_result, check_dtype=False)
 
 
 def test_remote_function_throws_none_cloud_function_service_account(session):

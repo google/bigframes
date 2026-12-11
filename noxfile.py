@@ -574,6 +574,11 @@ def prerelease(session: nox.sessions.Session, tests_path, extra_pytest_options=(
         "--extra-index-url",
         "https://pypi.fury.io/arrow-nightlies/",
         "pyarrow",
+    )
+    session.install(
+        "--pre",
+        "--no-deps",
+        "--upgrade",
         # We exclude each version individually so that we can continue to test
         # some prerelease packages. See:
         # https://github.com/googleapis/google-cloud-python/pull/268#discussion_r1423205172

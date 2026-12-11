@@ -34,8 +34,10 @@ description = (
 release_status = "Development Status :: 5 - Production/Stable"
 dependencies = [
     # please keep these in sync with the minimum versions in testing/constraints-3.11.txt
+    "aiohttp >=3.14.4",
     "certifi >=2026.10.18",
     "cloudpickle >= 2.1.0",
+    "cryptography >=50.0.2",
     "fsspec >=2023.3.0",
     "gcsfs >=2023.3.0, !=2025.5.0, !=2026.2.0, !=2026.3.0",
     "geopandas >=1.0.0",

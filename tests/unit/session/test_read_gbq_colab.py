@@ -23,6 +23,7 @@ import pandas
 import pytest
 from google.cloud import bigquery
 
+from bigframes.session import metrics
 from bigframes.testing import mocks
 
 
@@ -244,3 +245,27 @@ def test_execution_history_filters_by_notebook_cell_when_all_cells_is_false():
 
     assert len(history) == 1
     assert history.iloc[0]["job_id"] == "job_2"
+
+
+def test_execution_history_repr_html_escapes_job_metadata():
+    session = mocks.create_bigquery_session()
+    job = metrics.JobMetadata(
+        job_id="<script>id</script>",
+        job_type="<script>type</script>",
+        status="<script>status</script>",
+        total_bytes_processed=1000,
+        job_url='https://example.com/?a=1&b=2"><script>url</script>',
+    )
+    session._metrics.jobs.append(job)
+
+    html = session.execution_history()._repr_html_()
+
+    assert html is not None
+    assert "<script>" not in html
+    for text in ("type", "id", "status"):
+        assert f"<td>&lt;script&gt;{text}&lt;/script&gt;</td>" in html
+    assert "<td>1.0 kB</td>" in html
+    assert (
+        '<a target="_blank" href="https://example.com/?a=1&amp;b=2&quot;&gt;'
+        '&lt;script&gt;url&lt;/script&gt;">Open Job</a>'
+    ) in html

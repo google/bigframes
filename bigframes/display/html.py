@@ -17,7 +17,6 @@
 from __future__ import annotations
 
 import html
-import json
 import traceback
 import typing
 import warnings
@@ -164,24 +163,6 @@ def _render_table_body(
         body_parts.append("    </tr>")
     body_parts.append("  </tbody>")
     return "\n".join(body_parts)
-
-
-def _obj_ref_rt_to_html(obj_ref_rt: str) -> str:
-    obj_ref_rt_json = json.loads(obj_ref_rt)
-    obj_ref_details = obj_ref_rt_json["objectref"]["details"]
-    if "gcs_metadata" in obj_ref_details:
-        gcs_metadata = obj_ref_details["gcs_metadata"]
-        content_type = typing.cast(str, gcs_metadata.get("content_type", ""))
-        if content_type.startswith("image"):
-            size_str = ""
-            if options.display.blob_display_width:
-                size_str = f' width="{options.display.blob_display_width}"'
-            if options.display.blob_display_height:
-                size_str = size_str + f' height="{options.display.blob_display_height}"'
-            url = obj_ref_rt_json["access_urls"]["read_url"]
-            return f'<img src="{url}"{size_str}>'
-
-    return f"uri: {obj_ref_rt_json['objectref']['uri']}, authorizer: {obj_ref_rt_json['objectref']['authorizer']}"
 
 
 def create_html_representation(

@@ -214,6 +214,26 @@ def test_get_job_url():
     assert actual_url == expected_url
 
 
+@pytest.mark.parametrize(
+    "get_loading_text",
+    [
+        formatting_helpers.get_base_job_loading_html,
+        formatting_helpers.get_base_job_loading_string,
+    ],
+)
+def test_get_base_job_loading_links_to_job_project(get_loading_text):
+    mock_job = mock.create_autospec(bigquery.LoadJob)
+    mock_job.job_id = "my-job-id"
+    mock_job.project = "my-project"
+    mock_job.location = "us-central1"
+    mock_job.job_type = "load"
+    mock_job.state = "RUNNING"
+
+    text = get_loading_text(mock_job)
+
+    assert "project=my-project&j=bq:us-central1:my-job-id" in text
+
+
 def test_progress_callback_falls_back_to_global():
     event = bfevents.BigQuerySentEvent(
         query="SELECT * FROM my_table",

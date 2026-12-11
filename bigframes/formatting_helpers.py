@@ -582,7 +582,7 @@ def get_base_job_loading_html(job: GenericJob):
         job.state
     }. <a target=\"_blank\" href="{
         get_job_url(
-            project_id=job.job_id,
+            project_id=job.project,
             location=job.location,
             job_id=job.job_id,
         )
@@ -599,7 +599,7 @@ def get_base_job_loading_string(job: GenericJob):
     """
     return f"""{job.job_type.capitalize()} job {job.job_id} is {job.state}. \n{
         get_job_url(
-            project_id=job.job_id,
+            project_id=job.project,
             location=job.location,
             job_id=job.job_id,
         )

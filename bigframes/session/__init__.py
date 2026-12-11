@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import datetime
 import fnmatch
+import html
 import inspect
 import logging
 import os
@@ -144,11 +145,19 @@ class _ExecutionHistory:
         # Filter columns to only those that exist in the dataframe
         available_cols = [c for c in cols if c in self._df.columns]
 
+        def escape_text(value):
+            return html.escape(value) if isinstance(value, str) else value
+
         def format_url(url):
             return f'<a target="_blank" href="{url}">Open Job</a>' if url else ""
 
         try:
             df_display = self._df[available_cols].copy()
+            # to_html(escape=False) below lets the job link render, but it also
+            # stops escaping every other cell. Escape the text here, before
+            # the link is built around the URL.
+            for col in df_display.columns:
+                df_display[col] = df_display[col].apply(escape_text)
             if "total_bytes_processed" in df_display.columns:
                 df_display["total_bytes_processed"] = df_display[
                     "total_bytes_processed"

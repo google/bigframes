@@ -16,6 +16,7 @@
 and sklearn API coverage to BigQuery, where it can be used in our dashboards."""
 
 import argparse
+import importlib
 import inspect
 import pathlib
 import sys
@@ -188,8 +189,6 @@ def generate_sklearn_api_coverage():
     """Explore all SKLearn modules, and for each item contained generate a
     regex to detect it being imported, and record whether we implement it"""
 
-    import sklearn  # noqa
-
     sklearn_modules = [
         "sklearn",
         "sklearn.model_selection",
@@ -235,17 +234,17 @@ def generate_sklearn_api_coverage():
     header = ["api", "pattern", "kind", "is_in_bigframes"]
     api_patterns = []
     for module in sklearn_modules:
-        exec(f"import {module}")
-        members = eval(f"dir({module})")
-        bigframes_has_module = False
-        bigframes_members = []
+        sklearn_mod = importlib.import_module(module)
+        members = dir(sklearn_mod)
+        bigframes_module = module.replace("sklearn", "bigframes.ml")
         try:
-            bigframes_module = module.replace("sklearn", "bigframes.ml")
-            exec(f"import {bigframes_module}")
-            bigframes_has_module = True
-            bigframes_members = eval(f"dir({bigframes_module})")
+            bigframes_mod = importlib.import_module(bigframes_module)
         except ImportError:
-            pass
+            bigframes_has_module = False
+            bigframes_members = []
+        else:
+            bigframes_has_module = True
+            bigframes_members = dir(bigframes_mod)
 
         api_patterns.append(
             [

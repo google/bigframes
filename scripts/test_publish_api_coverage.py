@@ -16,7 +16,10 @@ import sys
 
 import pandas
 import pytest
-from publish_api_coverage import build_api_coverage_table
+from publish_api_coverage import (
+    build_api_coverage_table,
+    generate_sklearn_api_coverage,
+)
 
 pytest.importorskip("sklearn")
 
@@ -66,3 +69,14 @@ def test_api_coverage_produces_expected_schema(api_coverage_df):
 def test_api_coverage_produces_missing_parameters(api_coverage_df):
     """Make sure at least some functions have reported missing parameters."""
     assert (api_coverage_df["missing_parameters"].str.len() > 0).any()
+
+
+def test_generate_sklearn_api_coverage_reports_submodule_apis():
+    """Verify sklearn and bigframes.ml submodules load and expose inner APIs."""
+    df = generate_sklearn_api_coverage()
+    rows = df.set_index(["api", "kind"])["is_in_bigframes"]
+
+    assert bool(rows.loc[("sklearn.linear_model", "module")]) is True
+    assert bool(rows.loc[("sklearn.linear_model.LinearRegression", "api")]) is True
+    assert bool(rows.loc[("sklearn.exceptions", "module")]) is False
+    assert bool(rows.loc[("sklearn.exceptions.NotFittedError", "api")]) is False

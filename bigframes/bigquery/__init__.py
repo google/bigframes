@@ -158,6 +158,10 @@ from bigframes.operations.googlesql.global_namespace.hash import (
     sha256,
     sha512,
 )
+from bigframes.operations.googlesql.global_namespace.text_analysis import (
+    bag_of_words,
+    text_analyze,
+)
 
 _functions = [
     # approximate aggregate ops
@@ -261,6 +265,9 @@ _functions = [
     struct,
     # table ops
     create_external_table,
+    # text analysis ops
+    bag_of_words,
+    text_analyze,
     # io ops
     load_data,
 ]
@@ -374,6 +381,9 @@ __all__ = [
     "struct",
     # table ops
     "create_external_table",
+    # text analysis ops
+    "bag_of_words",
+    "text_analyze",
     # io ops
     "load_data",
     # Modules / SQL namespaces

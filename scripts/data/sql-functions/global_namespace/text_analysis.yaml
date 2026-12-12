@@ -1,0 +1,32 @@
+urn: extension:google:bq_scalar_functions
+scalar_functions:
+  - name: "bag_of_words"
+    description: "Gets the frequency of each term (token) in a tokenized document."
+    series_accessor_arg: tokenized_document
+    impls:
+      # Signature: bag_of_words:list
+      - args:
+          - name: "tokenized_document"
+            value: list<string>
+            optional: false
+            keyword_only: false
+        return: "list<nstruct<term:string, count:i64>>"
+  - name: "text_analyze"
+    description: "Extracts terms (tokens) from text and converts them into a tokenized document."
+    series_accessor_arg: text
+    impls:
+      # Signature: text_analyze:str_str_str
+      - args:
+          - name: "text"
+            value: string
+            optional: false
+            keyword_only: false
+          - name: "analyzer"
+            value: string
+            optional: true
+            keyword_only: true
+          - name: "analyzer_options"
+            value: string
+            optional: true
+            keyword_only: true
+        return: list<string>

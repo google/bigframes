@@ -1570,6 +1570,59 @@ class BigQuerySeriesAccessor(
         )
         return self._to_series(cast(series.Series, result))
 
+    def bag_of_words(
+        self,
+        *,
+        session: Optional[session.Session] = None,
+    ) -> S:
+        """Gets the frequency of each term (token) in a tokenized document."""
+        from bigframes.operations.googlesql.global_namespace.text_analysis import (
+            bag_of_words as bag_of_words_impl,
+        )
+
+        bf_series = self._bf_from_series(session)
+        result = bag_of_words_impl(
+            bf_series,
+        )
+        return self._to_series(cast(series.Series, result))
+
+    def text_analyze(
+        self,
+        analyzer: Union[
+            series.Series,
+            col.Expression,
+            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
+        ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
+        analyzer_options: Union[
+            series.Series,
+            col.Expression,
+            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
+        ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
+        *,
+        session: Optional[session.Session] = None,
+    ) -> S:
+        """Extracts terms (tokens) from text and converts them into a tokenized document."""
+        from bigframes.operations.googlesql.global_namespace.text_analysis import (
+            text_analyze as text_analyze_impl,
+        )
+
+        # Resolve session from other arguments if not passed
+        if session is None:
+            from bigframes.core import googlesql
+
+            session = googlesql._find_session(
+                analyzer,
+                analyzer_options,
+            )
+
+        bf_series = self._bf_from_series(session)
+        result = text_analyze_impl(
+            bf_series,
+            analyzer,
+            analyzer_options,
+        )
+        return self._to_series(cast(series.Series, result))
+
 
 class AeadSeriesAccessor(abstract_series_accessor.AbstractBigQuerySeriesAccessor[T, S]):
     """Series accessor for BigQuery aead functions."""

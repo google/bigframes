@@ -4,6 +4,35 @@
 
 [1]: https://pypi.org/project/bigframes/#history
 
+## [2.55.0](https://github.com/google/bigframes/compare/v2.54.0...v2.55.0) (2026-12-12)
+
+
+### Features
+
+* add hash functions to bigframes.bigquery module ([ac0d351](https://github.com/google/bigframes/commit/ac0d3519ff574980f5b69c2a8f250c6e287ea63d))
+* add na argument to StringMethods.contains ([10fb4ee](https://github.com/google/bigframes/commit/10fb4ee49c75a6978b87a50478abf902ebaf359f))
+* add na to str.match, fullmatch, startswith, endswith ([0a652cc](https://github.com/google/bigframes/commit/0a652cca57a2c35f5322363c2b7a0241f799c80c))
+
+
+### Bug Fixes
+
+* add timeout to Cloud Function source upload request ([73aff72](https://github.com/google/bigframes/commit/73aff72a8f11242f3f2c902a753496f0b5f749b3))
+* compile StrContainsOp with StrPosition instead of LIKE in sqlglot ([c49c2ce](https://github.com/google/bigframes/commit/c49c2ce0a2b99e4450c3e171ce0e94f773d5e4c8))
+* **deps:** increase minimum versions of aiohttp and cryptography ([b9fcb75](https://github.com/google/bigframes/commit/b9fcb75686bee066483bf338e4a7a5a50eb2ae20))
+* **deps:** increase minimum versions of six transitive dependencies ([67c5a03](https://github.com/google/bigframes/commit/67c5a03b026b00a472f74f7ec90bcc48d9d82450))
+* detect remote models by model_type in bigquery.ml.create_model ([28e07dd](https://github.com/google/bigframes/commit/28e07ddd77894ce082e35633eb38d355401827d7))
+* escape execution history HTML and fix job progress links ([b41bdd6](https://github.com/google/bigframes/commit/b41bdd6737f9a130124df1cdb3cd600f508b4e38))
+* explicitly set nested JSON as not supported in hybrid engine ([7dfa197](https://github.com/google/bigframes/commit/7dfa1974a45f8ae02e74c8fca6130af0d463094b))
+* keep text quoted in date parts of sql_scalar templates ([611be4b](https://github.com/google/bigframes/commit/611be4bb489307ea97a18735a1643cd2cd1cfbcc))
+* tighten permissions on remote functions connection. ([0d519ca](https://github.com/google/bigframes/commit/0d519ca17a2d225567020726fd0646c7a03e2b6e))
+* use the session's kms_key_name in bigquery.ml.create_model ([99d7924](https://github.com/google/bigframes/commit/99d79243204d4737f915de6b63b19d635edac5e3))
+
+
+### Documentation
+
+* set User-Agent header in magics_with_local_data notebook ([a76eb37](https://github.com/google/bigframes/commit/a76eb37e668af1d7fbcffb5f308098896dd18932))
+* warn about untrusted input in read_pickle, eval and query ([33858c8](https://github.com/google/bigframes/commit/33858c88890a73bf9457f45f3a15efb49c2187a2))
+
 ## [2.54.0](https://github.com/google/bigframes/compare/v2.53.0...v2.54.0) (2026-12-02)
 
 

@@ -21,6 +21,16 @@ set -eo pipefail
 cd "${KOKORO_ARTIFACTS_DIR}/git/bigframes"
 pwd
 
+# Kokoro Instances run inside an RBE tenant project rather than bigframes-dev,
+# so default GOOGLE_CLOUD_PROJECT to bigframes-dev unless a job overrides it.
+export GOOGLE_CLOUD_PROJECT="${GOOGLE_CLOUD_PROJECT:-bigframes-dev}"
+
+# Point Python gRPC at the Kokoro Instance network-monitoring proxy CA bundle
+# when present so gRPC TLS handshakes trust the proxy certificate.
+if [[ -s /var/cache/proxy.crt && -z "${GRPC_DEFAULT_SSL_ROOTS_FILE_PATH:-}" ]]; then
+  export GRPC_DEFAULT_SSL_ROOTS_FILE_PATH="/var/cache/proxy.crt"
+fi
+
 # If NOX_SESSION is set, it only runs the specified session,
 # otherwise run all the sessions.
 NOX_SESSION_ARG=""

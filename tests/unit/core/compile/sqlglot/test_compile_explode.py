@@ -29,3 +29,12 @@ def test_compile_explode_dataframe(repeated_types_df: bpd.DataFrame, snapshot):
     exploded_columns = ["int_list_col", "string_list_col"]
     df = repeated_types_df[["rowindex", *exploded_columns]].explode(exploded_columns)
     snapshot.assert_match(df.sql, "out.sql")
+
+
+def test_compile_explode_after_merge(repeated_types_df: bpd.DataFrame, snapshot):
+    left = repeated_types_df[["rowindex", "int_list_col"]]
+    right = repeated_types_df[["rowindex", "string_list_col"]]
+
+    df = left.merge(right, on="rowindex").explode("int_list_col")
+
+    snapshot.assert_match(df.sql, "out.sql")

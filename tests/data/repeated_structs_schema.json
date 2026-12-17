@@ -1,0 +1,29 @@
+[
+    {
+        "name": "rowindex",
+        "type": "INTEGER",
+        "mode": "REQUIRED"
+    },
+    {
+        "name": "a",
+        "type": "INTEGER",
+        "mode": "NULLABLE"
+    },
+    {
+        "name": "struct_list_col",
+        "type": "RECORD",
+        "mode": "REPEATED",
+        "fields": [
+            {
+                "name": "a",
+                "type": "INTEGER",
+                "mode": "NULLABLE"
+            },
+            {
+                "name": "b",
+                "type": "FLOAT",
+                "mode": "NULLABLE"
+            }
+        ]
+    }
+]

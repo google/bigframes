@@ -6116,6 +6116,33 @@ def test_dataframe_explode_xfail(col_names):
     df.explode(col_names)
 
 
+def test_dataframe_explode_struct_field_name_collision(repeated_structs_dfs):
+    bf_df, pd_df = repeated_structs_dfs
+
+    bf_result = bf_df.explode("struct_list_col").to_pandas()
+
+    pd_result = pd_df.explode("struct_list_col")
+    assert_frame_equal(bf_result, pd_result, check_index_type=False)
+
+
+def test_dataframe_explode_after_merge_struct_field_name_collision(
+    repeated_structs_dfs, session
+):
+    bf_df, pd_df = repeated_structs_dfs
+    other_pd = pd.DataFrame(
+        {
+            "a": pd.Series([1, 2], dtype="Int64"),
+            "v": pd.Series([100, 200], dtype="Int64"),
+        }
+    )
+    other_bf = bpd.DataFrame(other_pd, session=session)
+
+    bf_result = bf_df.merge(other_bf, on="a").explode("struct_list_col").to_pandas()
+
+    pd_result = pd_df.merge(other_pd, on="a").explode("struct_list_col")
+    assert_frame_equal(bf_result, pd_result, check_index_type=False)
+
+
 @pytest.mark.parametrize(
     ("on", "rule", "origin"),
     [

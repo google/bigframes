@@ -348,6 +348,11 @@ def load_test_data_tables(
         ("nested", "nested_schema.json", "nested.jsonl"),
         ("nested_structs", "nested_structs_schema.json", "nested_structs.jsonl"),
         ("repeated", "repeated_schema.json", "repeated.jsonl"),
+        (
+            "repeated_structs",
+            "repeated_structs_schema.json",
+            "repeated_structs.jsonl",
+        ),
         ("json", "json_schema.json", "json.jsonl"),
         ("penguins", "penguins_schema.json", "penguins.jsonl"),
         ("ratings", "ratings_schema.json", "ratings.jsonl"),
@@ -435,6 +440,11 @@ def nested_structs_table_id(test_data_tables) -> str:
 @pytest.fixture(scope="session")
 def repeated_table_id(test_data_tables) -> str:
     return test_data_tables["repeated"]
+
+
+@pytest.fixture(scope="session")
+def repeated_structs_table_id(test_data_tables: dict[str, str]) -> str:
+    return test_data_tables["repeated_structs"]
 
 
 @pytest.fixture(scope="session")
@@ -733,6 +743,43 @@ def repeated_df(
 ) -> bigframes.dataframe.DataFrame:
     """Returns a DataFrame containing columns of list type."""
     return session.read_gbq(repeated_table_id, index_col="rowindex")
+
+
+@pytest.fixture(scope="session")
+def repeated_structs_df(
+    repeated_structs_table_id: str, session: bigframes.Session
+) -> bigframes.dataframe.DataFrame:
+    """Returns a DataFrame containing a repeated struct column with colliding field names."""
+    return session.read_gbq(repeated_structs_table_id, index_col="rowindex")
+
+
+@pytest.fixture(scope="session")
+def repeated_structs_pandas_df() -> pd.DataFrame:
+    """Returns a pandas DataFrame matching repeated_structs_df."""
+    with open(DATA_DIR / "repeated_structs.jsonl") as f:
+        rows = [json.loads(line) for line in f]
+
+    struct_type = pa.struct([("a", pa.int64()), ("b", pa.float64())])
+    list_struct_dtype = pd.ArrowDtype(pa.list_(struct_type))
+    index = pd.Index([row["rowindex"] for row in rows], name="rowindex", dtype="Int64")
+    return pd.DataFrame(
+        {
+            "a": pd.Series([row["a"] for row in rows], index=index, dtype="Int64"),
+            "struct_list_col": pd.Series(
+                [row["struct_list_col"] for row in rows],
+                index=index,
+                dtype=list_struct_dtype,
+            ),
+        }
+    )
+
+
+@pytest.fixture(scope="session")
+def repeated_structs_dfs(
+    repeated_structs_df: bigframes.dataframe.DataFrame,
+    repeated_structs_pandas_df: pd.DataFrame,
+) -> tuple[bigframes.dataframe.DataFrame, pd.DataFrame]:
+    return repeated_structs_df, repeated_structs_pandas_df
 
 
 @pytest.fixture(scope="session")

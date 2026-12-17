@@ -18,6 +18,7 @@ import dataclasses
 import datetime
 import functools
 import typing
+from collections.abc import Sequence
 
 import bigframes_vendored.sqlglot as sg
 import bigframes_vendored.sqlglot.expressions as sge
@@ -532,8 +533,41 @@ class SQLGlotIR:
 
         return SQLGlotIR.from_expr(expr=new_expr, uid_gen=self.uid_gen)
 
+    def _build_explode_select(
+        self,
+        unnest_expr: sge.Unnest,
+        replacements: Sequence[sge.Expression],
+        offset: sge.Identifier | None,
+    ) -> SQLGlotIR:
+        left_from = self.expr.as_from_item()
+        if left_from.alias_or_name:
+            left_alias = sql.identifier(left_from.alias_or_name)
+        else:
+            left_alias = sql.identifier(next(self.uid_gen.get_uid_stream("bft_")))
+            left_from = left_from.as_(left_alias)
+
+        selections: list[sge.Expression] = [
+            sge.Column(
+                # Use qualified star (i.e. SELECT table_name.*) to avoid name collision
+                # between an existing column and a nested struct field.
+                this=sge.Star(replace=list(replacements)),
+                table=left_alias,
+            )
+        ]
+        if offset is not None:
+            selections.append(offset)
+
+        # Use LEFT JOIN to preserve rows when unnesting empty arrays.
+        new_expr = (
+            sge.Select()
+            .select(*selections)
+            .from_(left_from)
+            .join(unnest_expr, join_type="LEFT")
+        )
+        return SQLGlotIR.from_expr(expr=new_expr, uid_gen=self.uid_gen)
+
     def _explode_single_column(
-        self, column_name: str, offsets_col: typing.Optional[str]
+        self, column_name: str, offsets_col: str | None
     ) -> SQLGlotIR:
         """Helper method to handle the case of exploding a single column."""
         offset = sql.identifier(offsets_col) if offsets_col else None
@@ -546,16 +580,16 @@ class SQLGlotIR:
             alias=sge.TableAlias(columns=[unnested_column_alias]),
             offset=offset,
         )
-        selection = sge.Star(replace=[unnested_column_alias.as_(column)])
-
-        # Use LEFT JOIN to preserve rows when unnesting empty arrays.
-        new_expr = self.expr.select(selection).join(unnest_expr, join_type="LEFT")
-        return SQLGlotIR.from_expr(expr=new_expr, uid_gen=self.uid_gen)
+        return self._build_explode_select(
+            unnest_expr,
+            [unnested_column_alias.as_(column)],
+            offset,
+        )
 
     def _explode_multiple_columns(
         self,
         column_names: tuple[str, ...],
-        offsets_col: typing.Optional[str],
+        offsets_col: str | None,
     ) -> SQLGlotIR:
         """Helper method to handle the case of exploding multiple columns."""
         offset = sql.identifier(offsets_col) if offsets_col else None
@@ -577,20 +611,16 @@ class SQLGlotIR:
             alias=sge.TableAlias(columns=[unnested_offset_alias]),
             offset=offset,
         )
-        selection = sge.Star(
-            replace=[
-                sge.Bracket(
-                    this=column,
-                    expressions=[unnested_offset_alias],
-                    safe=True,
-                    offset=False,
-                ).as_(column)
-                for column in columns
-            ]
-        )
-        # Use LEFT JOIN to preserve rows when unnesting empty arrays.
-        new_expr = self.expr.select(selection).join(unnest_expr, join_type="LEFT")
-        return SQLGlotIR.from_expr(expr=new_expr, uid_gen=self.uid_gen)
+        replacements = [
+            sge.Bracket(
+                this=column,
+                expressions=[unnested_offset_alias],
+                safe=True,
+                offset=False,
+            ).as_(column)
+            for column in columns
+        ]
+        return self._build_explode_select(unnest_expr, replacements, offset)
 
     def _as_subquery(self) -> sge.Subquery:
         # Sometimes explicitly need a subquery, e.g. for IN expressions.

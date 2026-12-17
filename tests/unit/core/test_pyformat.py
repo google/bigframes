@@ -35,6 +35,7 @@ import shapely.geometry  # type: ignore
 
 import bigframes.dataframe
 from bigframes.core import array_value, blocks, bq_data, pyformat
+from bigframes.core.tools import bigquery_schema
 from bigframes.testing import mocks
 
 
@@ -551,9 +552,91 @@ def test_pyformat_with_no_variables(session):
             "STRUCT<`c` INT64, `c_1` STRING>",
             id="duplicate_column_names",
         ),
+        pytest.param(
+            pandas.DataFrame({"a": [1, 2]}, index=pandas.RangeIndex(2)),
+            "STRUCT<`a` INT64>",
+            id="unnamed_range_index",
+        ),
+        pytest.param(
+            pandas.DataFrame({"a": [1, 2]}, index=pandas.Index(["x", "y"], name="idx")),
+            "STRUCT<`idx` STRING, `a` INT64>",
+            id="named_index",
+        ),
+        pytest.param(
+            pandas.DataFrame(
+                {"val col": [1, 2]}, index=pandas.Index(["x", "y"], name="my idx")
+            ),
+            "STRUCT<`my idx` STRING, `val col` INT64>",
+            id="named_index_with_spaces",
+        ),
+        pytest.param(
+            pandas.DataFrame({"a": [1, 2]}, index=pandas.Index(["x", "y"], name="a")),
+            "STRUCT<`a` STRING, `a_1` INT64>",
+            id="named_index_collides_with_column",
+        ),
+        pytest.param(
+            pandas.DataFrame({"bigframes_unnamed_index": [1, 2]}),
+            "STRUCT<`bigframes_unnamed_index` INT64>",
+            id="unnamed_index_with_unnamed_index_column",
+        ),
+        pytest.param(
+            pandas.DataFrame(
+                {"v": [1.0, 2.0]},
+                index=pandas.MultiIndex.from_tuples(
+                    [(1, "x"), (2, "y")], names=["i1", "i2"]
+                ),
+            ),
+            "STRUCT<`i1` INT64, `i2` STRING, `v` FLOAT64>",
+            id="multi_index",
+        ),
+        pytest.param(
+            pandas.DataFrame(
+                {"v": [1.0, 2.0]},
+                index=pandas.MultiIndex.from_tuples(
+                    [(1, "x"), (2, "y")], names=[None, "i2"]
+                ),
+            ),
+            "STRUCT<`bigframes_unnamed_index` INT64, `i2` STRING, `v` FLOAT64>",
+            id="multi_index_partial_unnamed",
+        ),
+        pytest.param(
+            pandas.DataFrame(
+                {"v": [1.0, 2.0]},
+                index=pandas.MultiIndex.from_tuples([(1, "x"), (2, "y")]),
+            ),
+            "STRUCT<`bigframes_unnamed_index` INT64, `bigframes_unnamed_index_1` STRING, `v` FLOAT64>",
+            id="multi_index_all_unnamed",
+        ),
+        pytest.param(
+            pandas.DataFrame(
+                {"a": [1]},
+                index=pandas.MultiIndex.from_tuples([(1,)], names=["idx"]),
+            ),
+            "STRUCT<`idx` INT64, `a` INT64>",
+            id="single_level_multi_index_named",
+        ),
+        pytest.param(
+            pandas.DataFrame(index=pandas.RangeIndex(3)),
+            "STRUCT<>",
+            id="zero_column_unnamed_index",
+        ),
+        pytest.param(
+            pandas.DataFrame(index=pandas.Index([1, 2], name="idx")),
+            "STRUCT<`idx` INT64>",
+            id="zero_column_named_index",
+        ),
+        pytest.param(
+            pandas.DataFrame(
+                index=pandas.MultiIndex.from_tuples([(1, "x")], names=["i1", "i2"])
+            ),
+            "STRUCT<`i1` INT64, `i2` STRING>",
+            id="zero_column_multi_index",
+        ),
     ),
 )
 def test_pyformat_with_pandas_dataframe_dry_run_no_session(df_pd, expected_struct):
+    original_columns = list(df_pd.columns)
+    original_index_names = list(df_pd.index.names)
     pyformat_args: Dict[str, Any] = {"my_pandas_df": df_pd}
     sql = "SELECT * FROM {my_pandas_df}"
     expected_sql = f"SELECT * FROM UNNEST(ARRAY<{expected_struct}>[])"
@@ -561,6 +644,41 @@ def test_pyformat_with_pandas_dataframe_dry_run_no_session(df_pd, expected_struc
         sql, pyformat_args=pyformat_args, dry_run=True, session=None
     )
     assert got_sql == expected_sql
+    assert list(df_pd.columns) == original_columns
+    assert list(df_pd.index.names) == original_index_names
+
+
+@pytest.mark.parametrize(
+    "df_pd",
+    (
+        pandas.DataFrame(),
+        pandas.DataFrame(index=pandas.Index([1, 2], name="idx")),
+        pandas.DataFrame({"a": [1, 2]}, index=pandas.RangeIndex(2)),
+        pandas.DataFrame({"a": [1, 2]}, index=pandas.Index(["x", "y"], name="idx")),
+        pandas.DataFrame(
+            {"val col": [1, 2]}, index=pandas.Index(["x", "y"], name="my idx")
+        ),
+        pandas.DataFrame({"a": [1, 2]}, index=pandas.Index(["x", "y"], name="a")),
+        pandas.DataFrame({"bigframes_unnamed_index": [1, 2]}),
+        pandas.DataFrame(
+            {"v": [1.0, 2.0]},
+            index=pandas.MultiIndex.from_tuples(
+                [(1, "x"), (2, "y")], names=[None, "i2"]
+            ),
+        ),
+        pandas.DataFrame(
+            {"a": [1]},
+            index=pandas.MultiIndex.from_tuples([(1,)], names=["idx"]),
+        ),
+    ),
+)
+def test_pandas_df_to_sql_dry_run_matches_session_schema(session, df_pd):
+    bf_df = session.read_pandas(df_pd, write_engine="_deferred")
+    array_val, _, _ = bf_df._block._array_value_for_output(
+        include_index=bf_df._should_sql_have_index()
+    )
+    expected_sql = bigquery_schema.to_sql_dry_run(array_val.schema.to_bigquery())
+    assert pyformat._pandas_df_to_sql_dry_run(df_pd) == expected_sql
 
 
 def test_pyformat_with_pandas_dataframe_not_dry_run_no_session_raises_valueerror():

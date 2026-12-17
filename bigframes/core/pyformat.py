@@ -50,16 +50,18 @@ def _table_to_sql(table: _BQ_TABLE_TYPES) -> str:
 
 
 def _pandas_df_to_sql_dry_run(pd_df: pandas.DataFrame) -> str:
-    # Ensure there are no duplicate column labels.
-    #
-    # Please make sure this stays in sync with the logic used to_gbq(). See
-    # bigframes.dataframe.DataFrame._prepare_export().
-    new_col_labels, new_idx_labels = utils.get_standardized_ids(
-        pd_df.columns, pd_df.index.names
+    # Ensure there are no duplicate column labels and include named indexes and
+    # MultiIndexes to stay in sync with DataFrame._to_placeholder_table() (see
+    # DataFrame._should_sql_have_index() and Block._array_value_for_output()).
+    include_index = len(pd_df.index.names) > 1 or any(
+        name is not None for name in pd_df.index.names
     )
-    pd_copy = pd_df.copy()
-    pd_copy.columns = pandas.Index(new_col_labels)
-    pd_copy.index.names = new_idx_labels
+    new_col_labels, new_idx_labels = utils.get_standardized_ids(
+        pd_df.columns, pd_df.index.names if include_index else ()
+    )
+    pd_copy = pd_df.set_axis(new_col_labels, axis="columns")
+    if include_index:
+        pd_copy = pd_copy.reset_index(drop=False, names=new_idx_labels)
 
     managed_table = bigframes.core.local_data.ManagedArrowTable.from_pandas(pd_copy)
     bqschema = managed_table.schema.to_bigquery()

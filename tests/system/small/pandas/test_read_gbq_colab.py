@@ -327,3 +327,40 @@ def test_read_gbq_colab_sessionless_dry_run_generates_valid_sql_for_local_datafr
         pyformat_args={"df_pd": df_pd},
     )
     assert isinstance(result, pandas.Series)
+
+
+@pytest.mark.parametrize(
+    ("df_pd", "expected_columns"),
+    (
+        pytest.param(
+            pandas.DataFrame(
+                {"value": [1, 2, 3]},
+                index=pandas.Index(["a", "b", "c"], name="rowindex"),
+            ),
+            ["rowindex", "value"],
+            id="named_index",
+        ),
+        pytest.param(
+            pandas.DataFrame(
+                {"value": [1, 2, 3]},
+                index=pandas.MultiIndex.from_tuples(
+                    [("a", 1), ("b", 2), ("c", 3)], names=["level_0", "level_1"]
+                ),
+            ),
+            ["level_0", "level_1", "value"],
+            id="multi_index",
+        ),
+    ),
+)
+def test_read_gbq_colab_sessionless_dry_run_includes_named_index(
+    df_pd: pandas.DataFrame,
+    expected_columns: list[str],
+):
+    result = module_under_test._run_read_gbq_colab_sessionless_dry_run(
+        query="SELECT * FROM {df_pd}",
+        pyformat_args={"df_pd": df_pd},
+    )
+    assert isinstance(result, pandas.Series)
+    column_dtypes = result["columnDtypes"]
+    assert isinstance(column_dtypes, dict)
+    assert list(column_dtypes) == expected_columns

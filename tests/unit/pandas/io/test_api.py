@@ -187,6 +187,7 @@ def test_set_default_session_location_information_schema_uses_dry_run(
         assert kwargs["job_config"].dry_run
         mock_bqclient.get_table.assert_not_called()
         assert bigframes.pandas.options.bigquery.location == "us-east4"
+        assert bigframes.pandas.options.bigquery._location_is_explicit is False
     finally:
         bigframes.pandas.options.bigquery.location = None
 
@@ -219,6 +220,7 @@ def test_set_default_session_location_table_uses_get_table(
         mock_bqclient.get_table.assert_called_once_with(table_id)
         mock_bqclient.query.assert_not_called()
         assert bigframes.pandas.options.bigquery.location == "asia-northeast1"
+        assert bigframes.pandas.options.bigquery._location_is_explicit is False
     finally:
         bigframes.pandas.options.bigquery.location = None
 
@@ -244,5 +246,86 @@ def test_set_default_session_location_four_part_lakehouse_table(
             "my-project.my_catalog.my_namespace.my_table"
         )
         assert bigframes.pandas.options.bigquery.location == "us-central1"
+        assert bigframes.pandas.options.bigquery._location_is_explicit is False
     finally:
         bigframes.pandas.options.bigquery.location = None
+
+
+@mock.patch("bigframes.pandas.io.api._get_bqclient_and_project")
+def test_set_default_session_location_query_leaves_location_not_explicit(
+    mock_get_bqclient_and_project,
+):
+    mock_bqclient = mock.create_autospec(google.cloud.bigquery.Client, instance=True)
+    mock_query_job = mock.create_autospec(google.cloud.bigquery.QueryJob, instance=True)
+    mock_query_job.location = "US"
+    mock_bqclient.query.return_value = mock_query_job
+    mock_get_bqclient_and_project.return_value = (mock_bqclient, "default-project")
+
+    with bigframes.pandas.option_context("bigquery.location", None):
+        bf_io_api._set_default_session_location_if_possible(
+            "SELECT * FROM my_dataset.my_table"
+        )
+
+        mock_bqclient.query.assert_called_once()
+        assert bigframes.pandas.options.bigquery.location == "US"
+        assert bigframes.pandas.options.bigquery._location_is_explicit is False
+
+
+@mock.patch("bigframes.pandas.io.api._get_bqclient_and_project")
+def test_set_default_session_location_none_job_location(
+    mock_get_bqclient_and_project,
+):
+    mock_bqclient = mock.create_autospec(google.cloud.bigquery.Client, instance=True)
+    mock_query_job = mock.create_autospec(google.cloud.bigquery.QueryJob, instance=True)
+    mock_query_job.location = None
+    mock_bqclient.query.return_value = mock_query_job
+    mock_get_bqclient_and_project.return_value = (mock_bqclient, "default-project")
+
+    with bigframes.pandas.option_context("bigquery.location", None):
+        bf_io_api._set_default_session_location_if_possible("SELECT 1")
+
+        mock_bqclient.query.assert_called_once()
+        assert bigframes.pandas.options.bigquery.location is None
+        assert bigframes.pandas.options.bigquery._location_is_explicit is False
+
+
+@mock.patch("bigframes.pandas.io.api._get_bqclient_and_project")
+def test_set_default_session_location_does_not_overwrite_empty_explicit_location(
+    mock_get_bqclient_and_project,
+):
+    with warnings.catch_warnings():
+        warnings.simplefilter(
+            "ignore", category=bigframes.exceptions.UnknownLocationWarning
+        )
+        with bigframes.pandas.option_context("bigquery.location", ""):
+            bf_io_api._set_default_session_location_if_possible(
+                "SELECT * FROM my_dataset.my_table"
+            )
+
+            mock_get_bqclient_and_project.assert_not_called()
+            assert bigframes.pandas.options.bigquery.location == ""
+            assert bigframes.pandas.options.bigquery._location_is_explicit is True
+
+
+@mock.patch("bigframes.session.clients.ClientsProvider")
+@mock.patch("bigframes._config.auth.resolve_credentials_and_project")
+def test_get_bqclient_and_project_uses_options_snapshot(
+    mock_resolve_creds, mock_clients_provider
+):
+    mock_creds = mock.Mock()
+    mock_provider = mock.Mock()
+    mock_clients_provider.return_value = mock_provider
+
+    def _mutate_location_during_auth(bq_options):
+        bq_options.location = "EU"
+        return mock_creds, "test-project"
+
+    mock_resolve_creds.side_effect = _mutate_location_during_auth
+
+    with bigframes.pandas.option_context("bigquery.location", None):
+        bigframes.pandas.options.bigquery._set_auto_location("US")
+
+        client, project = bf_io_api._get_bqclient_and_project()
+        assert client is mock_provider.bqclient
+        assert project == "test-project"
+        assert mock_clients_provider.call_args.kwargs["location"] == "US"

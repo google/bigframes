@@ -288,3 +288,32 @@ def test_user_agent_in_jupyter_with_plugin(monkeypatch):
         assert_clients_w_user_agent(
             provider, f"bigframes/{bigframes.version.__version__}"
         )
+
+
+@pytest.mark.parametrize("location", [None, "", "   "])
+def test_regional_endpoints_requires_location(location):
+    credentials = mock.create_autospec(google.auth.credentials.Credentials)
+    with pytest.raises(
+        ValueError,
+        match=(
+            r"Must set location to use regional endpoints\.\n"
+            r"You can do it via bigframes\.pandas\.options\.bigquery\.location\."
+        ),
+    ):
+        clients.ClientsProvider(
+            project="test-project",
+            location=location,
+            use_regional_endpoints=True,
+            credentials=credentials,
+        )
+
+
+def test_regional_endpoints_strips_location_whitespace():
+    credentials = mock.create_autospec(google.auth.credentials.Credentials)
+    provider = clients.ClientsProvider(
+        project="test-project",
+        location="  us-west3  ",
+        use_regional_endpoints=True,
+        credentials=credentials,
+    )
+    assert provider._location == "us-west3"

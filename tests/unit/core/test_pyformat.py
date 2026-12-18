@@ -633,6 +633,22 @@ def test_pyformat_with_no_variables(session):
             "STRUCT<`i1` INT64, `i2` STRING>",
             id="zero_column_multi_index",
         ),
+        pytest.param(
+            pandas.DataFrame(
+                {("a", "b"): [1], ("c", "d"): [2]},
+                index=pandas.Index(["x"], name="idx"),
+            ),
+            "STRUCT<`idx` STRING, `_'a'_ 'b'_` INT64, `_'c'_ 'd'_` INT64>",
+            id="multi_index_columns_named_index",
+        ),
+        pytest.param(
+            pandas.DataFrame(
+                {("a", "b"): [1]},
+                index=pandas.MultiIndex.from_tuples([("x", 1)], names=["i1", "i2"]),
+            ),
+            "STRUCT<`i1` STRING, `i2` INT64, `_'a'_ 'b'_` INT64>",
+            id="multi_index_columns_multi_index",
+        ),
     ),
 )
 def test_pyformat_with_pandas_dataframe_dry_run_no_session(df_pd, expected_struct):
@@ -670,6 +686,14 @@ def test_pyformat_with_pandas_dataframe_dry_run_no_session(df_pd, expected_struc
         pandas.DataFrame(
             {"a": [1]},
             index=pandas.MultiIndex.from_tuples([(1,)], names=["idx"]),
+        ),
+        pandas.DataFrame(
+            {("a", "b"): [1], ("c", "d"): [2]},
+            index=pandas.Index(["x"], name="idx"),
+        ),
+        pandas.DataFrame(
+            {("a", "b"): [1]},
+            index=pandas.MultiIndex.from_tuples([("x", 1)], names=["i1", "i2"]),
         ),
     ),
 )

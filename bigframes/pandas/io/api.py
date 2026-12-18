@@ -645,21 +645,27 @@ def _get_bqclient_and_project() -> Tuple[bigquery.Client, str]:
     # Address circular imports in doctest due to bigframes/session/__init__.py
     # containing a lot of logic and samples.
     import bigframes._config.auth
-    from bigframes.session import clients
 
+    bq_options = config.options.bigquery
+    location = bq_options.location
+    use_regional_endpoints = bq_options.use_regional_endpoints
+    application_name = bq_options.application_name
+    kms_key_name = bq_options.kms_key_name
+    client_endpoints_override = bq_options.client_endpoints_override
+    requests_transport_adapters = bq_options.requests_transport_adapters
     credentials, project = bigframes._config.auth.resolve_credentials_and_project(
-        config.options.bigquery
+        bq_options
     )
 
-    clients_provider = clients.ClientsProvider(
+    clients_provider = bigframes.session.clients.ClientsProvider(
         project=project,
-        location=config.options.bigquery.location,
-        use_regional_endpoints=config.options.bigquery.use_regional_endpoints,
+        location=location,
+        use_regional_endpoints=use_regional_endpoints,
         credentials=credentials,
-        application_name=config.options.bigquery.application_name,
-        bq_kms_key_name=config.options.bigquery.kms_key_name,
-        client_endpoints_override=config.options.bigquery.client_endpoints_override,
-        requests_transport_adapters=config.options.bigquery.requests_transport_adapters,
+        application_name=application_name,
+        bq_kms_key_name=kms_key_name,
+        client_endpoints_override=client_endpoints_override,
+        requests_transport_adapters=requests_transport_adapters,
     )
     return clients_provider.bqclient, project
 
@@ -699,10 +705,12 @@ def _set_default_session_location_if_possible_deferred_query(create_query):
     global _default_location_lock
 
     with _default_location_lock:
+        bq_options = config.options.bigquery
         if (
-            config.options.bigquery._session_started
-            or config.options.bigquery.location
-            or config.options.bigquery.use_regional_endpoints
+            bq_options._session_started
+            or bq_options.location is not None
+            or bq_options._location_is_explicit
+            or bq_options.use_regional_endpoints
         ):
             return
 
@@ -714,7 +722,7 @@ def _set_default_session_location_if_possible_deferred_query(create_query):
             # location before creating the session. Since it's a dry_run, labels
             # aren't necessary.
             job = _dry_run(query, bqclient)
-            config.options.bigquery.location = job.location
+            bq_options._set_auto_location(job.location)
         elif bf_read_gbq_table.is_information_schema(query):
             # INFORMATION_SCHEMA views can't be looked up with tables.get, and
             # 4-part IDs such as project.region-us.INFORMATION_SCHEMA.SCHEMATA
@@ -726,7 +734,7 @@ def _set_default_session_location_if_possible_deferred_query(create_query):
                 table_id=query,
                 default_project=default_project,
             )
-            config.options.bigquery.location = table.location
+            bq_options._set_auto_location(table.location)
         else:
             table = bqclient.get_table(query)
-            config.options.bigquery.location = table.location
+            bq_options._set_auto_location(table.location)

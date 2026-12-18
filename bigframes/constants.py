@@ -57,9 +57,11 @@ BIGQUERY_REGIONS = frozenset(
         "southamerica-east1",
         "southamerica-west1",
         "us-central1",
+        "us-central2",
         "us-east1",
         "us-east4",
         "us-east5",
+        "us-east7",
         "us-south1",
         "us-west1",
         "us-west2",
@@ -103,7 +105,7 @@ REP_NOT_ENABLED_BIGQUERY_LOCATIONS = frozenset(
 LOCATION_NEEDED_FOR_REP_MESSAGE = textwrap.dedent(
     """
     Must set location to use regional endpoints.
-    You can do it via bigframaes.pandas.options.bigquery.location.
+    You can do it via bigframes.pandas.options.bigquery.location.
     The supported locations can be found at
     https://cloud.google.com/bigquery/docs/regional-endpoints#supported-locations.
     """

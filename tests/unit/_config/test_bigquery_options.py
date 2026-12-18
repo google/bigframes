@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import copy
 import re
 import warnings
 from unittest import mock
@@ -20,6 +21,7 @@ import google.auth.credentials
 import pytest
 
 import bigframes
+import bigframes._config as config
 import bigframes._config.bigquery_options as bigquery_options
 import bigframes.exceptions
 
@@ -208,3 +210,193 @@ def test_default_options():
     # explicitly. See internal issue b/445731915.
     assert options.credentials is None
     assert options.project is None
+    assert options._location_is_explicit is False
+
+
+def test_location_is_explicit_tracking():
+    default_options = bigquery_options.BigQueryOptions()
+    assert default_options._location_is_explicit is False
+
+    none_options = bigquery_options.BigQueryOptions(location=None)
+    assert none_options._location_is_explicit is False
+
+    init_options = bigquery_options.BigQueryOptions(location="us")
+    assert init_options.location == "US"
+    assert init_options._location_is_explicit is True
+
+    default_options.location = "EU"
+    assert default_options.location == "EU"
+    assert default_options._location_is_explicit is True
+
+    default_options.location = None
+    assert default_options.location is None
+    assert default_options._location_is_explicit is False
+
+
+def test_set_auto_location_guards_and_promotion():
+    options = bigquery_options.BigQueryOptions()
+
+    # Empty/whitespace/None values are ignored.
+    options._set_auto_location(None)
+    options._set_auto_location("")
+    options._set_auto_location("   ")
+    assert options.location is None
+    assert options._location_is_explicit is False
+
+    # Normalizes known location (including whitespace) without marking explicit.
+    options._set_auto_location(" us ")
+    assert options.location == "US"
+    assert options._location_is_explicit is False
+
+    # Does not overwrite an already auto-detected location.
+    options._set_auto_location("EU")
+    assert options.location == "US"
+    assert options._location_is_explicit is False
+
+    # Once started, assigning a different location raises without flipping the flag.
+    options._session_started = True
+    with pytest.raises(ValueError, match="Cannot change 'location'"):
+        options.location = "EU"
+    assert options.location == "US"
+    assert options._location_is_explicit is False
+
+    # Explicitly assigning the same location (case-insensitive) promotes to explicit.
+    options.location = "us"
+    assert options.location == "US"
+    assert options._location_is_explicit is True
+
+    # Cannot overwrite an explicit location with a new value or None.
+    options._session_started = False
+    options._set_auto_location("EU")
+    options._set_auto_location(None)
+    assert options.location == "US"
+    assert options._location_is_explicit is True
+
+
+def test_set_auto_location_ignored_when_session_started():
+    options = bigquery_options.BigQueryOptions()
+    options._session_started = True
+
+    options._set_auto_location("us")
+    assert options.location is None
+    assert options._location_is_explicit is False
+
+
+def test_location_state_rejects_explicit_none_and_is_read_only():
+    with pytest.raises(ValueError, match="cannot be explicit"):
+        bigquery_options._LocationState(value=None, is_explicit=True)
+
+    options = bigquery_options.BigQueryOptions()
+    with pytest.raises(AttributeError):
+        options._location_is_explicit = True  # type: ignore[misc]
+
+
+def test_set_auto_location_does_not_warn_on_unknown_server_region():
+    options = bigquery_options.BigQueryOptions()
+    with warnings.catch_warnings():
+        warnings.simplefilter(
+            "error", category=bigframes.exceptions.UnknownLocationWarning
+        )
+        options._set_auto_location("  mars-west1  ")
+    assert options.location == "mars-west1"
+    assert options._location_is_explicit is False
+
+
+def test_location_strips_whitespace_and_normalizes():
+    with warnings.catch_warnings():
+        warnings.simplefilter(
+            "error", category=bigframes.exceptions.UnknownLocationWarning
+        )
+        options = bigquery_options.BigQueryOptions(location="  us  ")
+        assert options.location == "US"
+        assert options._location_is_explicit is True
+
+        options.location = "\tus-west3\n"
+        assert options.location == "us-west3"
+        assert options._location_is_explicit is True
+
+    with pytest.warns(bigframes.exceptions.UnknownLocationWarning):
+        options.location = "   "
+    assert options.location == ""
+    assert options._location_is_explicit is True
+
+
+def test_location_setter_skips_unknown_warning_when_session_started():
+    options = bigquery_options.BigQueryOptions(location="US")
+    options._session_started = True
+
+    with warnings.catch_warnings():
+        warnings.simplefilter(
+            "error", category=bigframes.exceptions.UnknownLocationWarning
+        )
+        with pytest.raises(ValueError, match="Cannot change 'location'"):
+            options.location = "us-wist3"
+
+    assert options.location == "US"
+    assert options._location_is_explicit is True
+
+
+def test_location_setter_warning_as_error_does_not_mutate_state():
+    options = bigquery_options.BigQueryOptions()
+    with warnings.catch_warnings():
+        warnings.simplefilter(
+            "error", category=bigframes.exceptions.UnknownLocationWarning
+        )
+        with pytest.raises(bigframes.exceptions.UnknownLocationWarning):
+            options.location = "us-wist3"
+
+    assert options.location is None
+    assert options._location_is_explicit is False
+
+
+def test_location_unknown_warning_tie_breaking_is_deterministic():
+    # "us-ewst3" has Levenshtein distance 2 to "us-east1", "us-east4",
+    # "us-east5", "us-east7", and "us-west3"; sorted order picks "us-east1".
+    with pytest.warns(bigframes.exceptions.UnknownLocationWarning) as record:
+        bigquery_options.BigQueryOptions(location="us-ewst3")
+    assert "Did you mean 'us-east1'?" in str(record[0].message).replace("\n", "")
+
+
+def test_rep_enabled_locations_in_bigquery_regions():
+    assert (
+        bigframes.constants.REP_ENABLED_BIGQUERY_LOCATIONS
+        <= bigframes.constants.BIGQUERY_REGIONS
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter(
+            "error", category=bigframes.exceptions.UnknownLocationWarning
+        )
+        for region in ("us-central2", "us-east7"):
+            assert bigquery_options.BigQueryOptions(location=region).location == region
+
+
+@pytest.mark.parametrize(
+    "location,is_auto,expected_explicit",
+    [(None, False, False), ("EU", False, True), ("US", True, False)],
+)
+def test_location_is_explicit_preserved_across_deepcopy_and_thread_local(
+    location, is_auto, expected_explicit
+):
+    options = bigquery_options.BigQueryOptions()
+    global_options = config.Options()
+    if is_auto:
+        options._set_auto_location(location)
+        global_options.bigquery._set_auto_location(location)
+    elif location is not None:
+        options.location = location
+        global_options.bigquery.location = location
+
+    copied = copy.deepcopy(options)
+    assert copied.location == location
+    assert copied._location_is_explicit is expected_explicit
+
+    global_options._init_bigquery_thread_local()
+    assert global_options.bigquery.location == location
+    assert global_options.bigquery._location_is_explicit is expected_explicit
+
+    # Mutating thread-local copy does not affect global options.
+    global_options.bigquery.location = (
+        "asia-northeast1" if not expected_explicit else None
+    )
+    assert global_options._bigquery_options.location == location
+    assert global_options._bigquery_options._location_is_explicit is expected_explicit

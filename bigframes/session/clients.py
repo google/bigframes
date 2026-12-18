@@ -31,6 +31,7 @@ import google.cloud.run_v2
 import google.cloud.storage  # type: ignore
 import requests
 
+import bigframes._config.bigquery_options
 import bigframes.constants
 import bigframes.version
 
@@ -86,8 +87,10 @@ class ClientsProvider:
         )
         self._project = project
 
+        location = bigframes._config.bigquery_options._normalize_location(location)
+
         if use_regional_endpoints:
-            if location is None:
+            if not location:
                 raise ValueError(bigframes.constants.LOCATION_NEEDED_FOR_REP_MESSAGE)
             elif (
                 location.lower()

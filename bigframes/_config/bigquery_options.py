@@ -16,6 +16,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+import threading
 import warnings
 from typing import Literal, Optional, Sequence, Tuple
 
@@ -34,14 +36,28 @@ SESSION_STARTED_MESSAGE = (
 
 UNKNOWN_LOCATION_MESSAGE = "The location '{location}' is set to an unknown value. Did you mean '{possibility}'?"
 
+# Put the lock here rather than in BigQueryOptions so that BigQueryOptions
+# remains deepcopy-able.
+_LOCATION_LOCK = threading.Lock()
 
-def _get_validated_location(value: Optional[str]) -> Optional[str]:
-    import bigframes._tools.strings
 
-    if value is None or value in bigframes.constants.ALL_BIGQUERY_LOCATIONS:
-        return value
+@dataclasses.dataclass(frozen=True)
+class _LocationState:
+    value: str | None = None
+    is_explicit: bool = False
 
-    location = str(value)
+    def __post_init__(self) -> None:
+        if self.is_explicit and self.value is None:
+            raise ValueError("Location cannot be explicit when value is None.")
+
+
+def _normalize_location(value: str | None) -> str | None:
+    if value is None:
+        return None
+
+    location = str(value).strip()
+    if location in bigframes.constants.ALL_BIGQUERY_LOCATIONS:
+        return location
 
     location_lowercase = location.lower()
     if location_lowercase in bigframes.constants.BIGQUERY_REGIONS:
@@ -51,20 +67,27 @@ def _get_validated_location(value: Optional[str]) -> Optional[str]:
     if location_uppercase in bigframes.constants.BIGQUERY_MULTIREGIONS:
         return location_uppercase
 
+    return location
+
+
+def _warn_if_unknown_location(location: str | None, *, stacklevel: int = 3) -> None:
+    if location is None or location in bigframes.constants.ALL_BIGQUERY_LOCATIONS:
+        return
+
+    from bigframes._tools import strings as bf_strings
+
     possibility = min(
-        bigframes.constants.ALL_BIGQUERY_LOCATIONS,
-        key=lambda item: bigframes._tools.strings.levenshtein_distance(location, item),
+        sorted(bigframes.constants.ALL_BIGQUERY_LOCATIONS),
+        key=lambda item: bf_strings.levenshtein_distance(location, item),
     )
     # There are many layers before we get to (possibly) the user's code:
     # -> bpd.options.bigquery.location = "us-central-1"
-    # -> location.setter
-    # -> _get_validated_location
+    # -> location.setter / BigQueryOptions.__init__
+    # -> _warn_if_unknown_location
     msg = bfe.format_message(
         UNKNOWN_LOCATION_MESSAGE.format(location=location, possibility=possibility)
     )
-    warnings.warn(msg, stacklevel=3, category=bfe.UnknownLocationWarning)
-
-    return value
+    warnings.warn(msg, stacklevel=stacklevel, category=bfe.UnknownLocationWarning)
 
 
 def _validate_ordering_mode(value: str) -> bigframes.enums.OrderingMode:
@@ -99,7 +122,12 @@ class BigQueryOptions:
     ):
         self._credentials = credentials
         self._project = project
-        self._location = _get_validated_location(location)
+        normalized_location = _normalize_location(location)
+        _warn_if_unknown_location(normalized_location, stacklevel=3)
+        self._location_state = _LocationState(
+            value=normalized_location,
+            is_explicit=normalized_location is not None,
+        )
         self._bq_connection = bq_connection
         self._use_regional_endpoints = use_regional_endpoints
         self._application_name = application_name
@@ -170,7 +198,7 @@ class BigQueryOptions:
         self._credentials = value
 
     @property
-    def location(self) -> Optional[str]:
+    def location(self) -> str | None:
         """Default location for job, datasets, and tables.
 
         For more information, see https://cloud.google.com/bigquery/docs/locations BigQuery locations.
@@ -184,13 +212,45 @@ class BigQueryOptions:
             None or str:
                 Default location as a string; otherwise None.
         """
-        return self._location
+        return self._location_state.value
+
+    @property
+    def _location_is_explicit(self) -> bool:
+        return self._location_state.is_explicit
 
     @location.setter
-    def location(self, value: Optional[str]):
-        if self._session_started and self._location != _get_validated_location(value):
+    def location(self, value: str | None):
+        normalized_location = _normalize_location(value)
+        if self._session_started and self._location_state.value != normalized_location:
             raise ValueError(SESSION_STARTED_MESSAGE.format(attribute="location"))
-        self._location = _get_validated_location(value)
+        _warn_if_unknown_location(normalized_location, stacklevel=3)
+        with _LOCATION_LOCK:
+            if (
+                self._session_started
+                and self._location_state.value != normalized_location
+            ):
+                raise ValueError(SESSION_STARTED_MESSAGE.format(attribute="location"))
+            self._location_state = _LocationState(
+                value=normalized_location,
+                is_explicit=normalized_location is not None,
+            )
+
+    def _set_auto_location(self, value: str | None) -> None:
+        """Set auto-detected location only if unset, unpinned, and not started."""
+        normalized_location = _normalize_location(value)
+        if not normalized_location:
+            return
+        with _LOCATION_LOCK:
+            if (
+                self._session_started
+                or self._location_state.is_explicit
+                or self._location_state.value is not None
+            ):
+                return
+            self._location_state = _LocationState(
+                value=normalized_location,
+                is_explicit=False,
+            )
 
     @property
     def project(self) -> Optional[str]:

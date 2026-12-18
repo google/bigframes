@@ -4,6 +4,20 @@
 
 [1]: https://pypi.org/project/bigframes/#history
 
+## [2.56.0](https://github.com/google/bigframes/compare/v2.55.0...v2.56.0) (2026-12-18)
+
+
+### Features
+
+* add text analysis functions to bigframes.bigquery module ([210e6c1](https://github.com/google/bigframes/commit/210e6c12ed9d02ccbdf1dd4f9cb0abe61f8f9558))
+
+
+### Bug Fixes
+
+* include named indexes in sessionless pandas dry-run SQL ([1c454e3](https://github.com/google/bigframes/commit/1c454e35849b15d679081ba8e26accc76e9a6405))
+* scope anonymous dataset UDF cleanup to bigframes_ prefix ([2a4eff2](https://github.com/google/bigframes/commit/2a4eff21babcd65614f4865059e9cd1a32bf3aab))
+* use qualified star for selection when exploding columns. ([c55c48a](https://github.com/google/bigframes/commit/c55c48a120a71d804dca435b58a148e9208a9240))
+
 ## [2.55.0](https://github.com/google/bigframes/compare/v2.54.0...v2.55.0) (2026-12-14)
 
 

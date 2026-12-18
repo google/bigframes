@@ -26,7 +26,6 @@ import test_utils.prefixer
 import bigframes
 import bigframes.dtypes
 import bigframes.exceptions as bfe
-import bigframes.features
 import bigframes.pandas as bpd
 
 PUBLIC_TABLE_ID = (
@@ -96,6 +95,9 @@ def lakehouse_table_id(
     lakehouse_bqclient: bigquery.Client,
 ) -> Generator[str, None, None]:
     """A read-only Lakehouse table with 8 rows of mixed types."""
+    # TODO(b/582051389): Re-add an ARRAY column (`tags`) once BigQuery supports
+    # creating BigLake Iceberg tables with ARRAY (LIST) columns (currently
+    # blocked by b/584138892 until Milestone 1 of b/582051389 rolls out).
     table_id = _create_lakehouse_table(
         lakehouse_bqclient,
         """
@@ -107,7 +109,6 @@ def lakehouse_table_id(
           TIMESTAMP_ADD(TIMESTAMP '2026-01-01', INTERVAL id HOUR) AS created,
           DATE_ADD(DATE '2026-01-01', INTERVAL id DAY) AS start_date,
           CAST(id AS NUMERIC) / 4 AS amount,
-          [CONCAT('t', CAST(id AS STRING)), 'common'] AS tags,
           STRUCT(id * 10 AS a, CONCAT('b', CAST(id AS STRING)) AS b) AS info
         FROM UNNEST(GENERATE_ARRAY(1, 8)) AS id
         """,
@@ -200,7 +201,6 @@ def test_read_gbq_table_lakehouse(lakehouse_session, lakehouse_table_id):
         "created",
         "start_date",
         "amount",
-        "tags",
         "info",
     ]
     assert result["id"].tolist() == list(range(1, 9))
@@ -215,7 +215,8 @@ def test_read_gbq_table_lakehouse(lakehouse_session, lakehouse_table_id):
         datetime.date(2026, 1, 1) + datetime.timedelta(days=i) for i in range(1, 9)
     ]
     assert result["amount"].tolist() == [decimal.Decimal(i) / 4 for i in range(1, 9)]
-    assert list(result["tags"].iloc[0]) == ["t1", "common"]
+    # TODO(b/582051389): Re-add `tags` (ARRAY<STRING>) value assertion once
+    # BigQuery unblocks ARRAY columns on BigLake Iceberg tables (b/584138892).
     assert result["info"].iloc[0] == {"a": 10, "b": "b1"}
 
 
@@ -230,17 +231,13 @@ def test_read_gbq_table_lakehouse_dtypes(lakehouse_session, lakehouse_table_id):
         "created": bigframes.dtypes.TIMESTAMP_DTYPE,
         "start_date": bigframes.dtypes.DATE_DTYPE,
         "amount": bigframes.dtypes.NUMERIC_DTYPE,
-        "tags": pd.ArrowDtype(pa.list_(pa.string())),
+        # TODO(b/582051389): Re-add `tags` (ARRAY<STRING>) dtype check and the
+        # PANDAS_VERSIONS.is_arrow_list_dtype_usable fallback once BigQuery
+        # unblocks ARRAY columns on BigLake Iceberg tables (b/584138892).
         "info": pd.ArrowDtype(pa.struct([("a", pa.int64()), ("b", pa.string())])),
     }
     assert df.dtypes.to_dict() == expected
-
-    expected_downloaded = (
-        expected
-        if bigframes.features.PANDAS_VERSIONS.is_arrow_list_dtype_usable
-        else {**expected, "tags": "object"}
-    )
-    assert df.to_pandas().dtypes.to_dict() == expected_downloaded
+    assert df.to_pandas().dtypes.to_dict() == expected
 
 
 def test_read_gbq_table_lakehouse_w_columns_and_filters(
@@ -278,7 +275,9 @@ def test_read_gbq_table_lakehouse_dry_run(lakehouse_session, lakehouse_table_id)
     stats = lakehouse_session.read_gbq_table(lakehouse_table_id, dry_run=True)
 
     assert not stats["isQuery"]
-    assert stats["columnCount"] == 9
+    # TODO(b/582051389): Restore to 9 once `tags` (ARRAY) is re-added to
+    # lakehouse_table_id.
+    assert stats["columnCount"] == 8
     assert stats["type"] == "TABLE"
 
 

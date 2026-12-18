@@ -19,7 +19,7 @@
 from __future__ import annotations
 
 import datetime as dt
-from typing import Literal, Union
+from typing import Literal
 
 from dateutil import relativedelta
 
@@ -142,12 +142,11 @@ _PARSE_DATETIME_OP = googlesql.GoogleSqlScalarOp(
 
 
 def current_datetime(
-    time_zone: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-    ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    time_zone: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | str = sentinels.Sentinel.ARGUMENT_DEFAULT,
+) -> series.Series | bigframes.core.col.Expression:
     """Returns the current date and time as a DATETIME value."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _CURRENT_DATETIME_OP,
@@ -156,52 +155,45 @@ def current_datetime(
 
 
 def datetime(
-    expression: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], dt.date, dt.datetime, str],
-    ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-    time_zone: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-    ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-    time_expression: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], dt.time],
-    ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-    year: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], int],
-    ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-    month: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], int],
-    ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-    day: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], int],
-    ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-    hour: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], int],
-    ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-    minute: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], int],
-    ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-    second: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], int],
-    ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    expression: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | dt.date
+    | dt.datetime
+    | str = sentinels.Sentinel.ARGUMENT_DEFAULT,
+    time_zone: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | str = sentinels.Sentinel.ARGUMENT_DEFAULT,
+    time_expression: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | dt.time = sentinels.Sentinel.ARGUMENT_DEFAULT,
+    year: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | int = sentinels.Sentinel.ARGUMENT_DEFAULT,
+    month: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | int = sentinels.Sentinel.ARGUMENT_DEFAULT,
+    day: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | int = sentinels.Sentinel.ARGUMENT_DEFAULT,
+    hour: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | int = sentinels.Sentinel.ARGUMENT_DEFAULT,
+    minute: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | int = sentinels.Sentinel.ARGUMENT_DEFAULT,
+    second: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | int = sentinels.Sentinel.ARGUMENT_DEFAULT,
+) -> series.Series | bigframes.core.col.Expression:
     """Constructs a DATETIME value."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _DATETIME_OP,
@@ -218,19 +210,15 @@ def datetime(
 
 
 def datetime_add(
-    datetime_expression: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], dt.datetime],
-    ],
-    interval: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[
-            Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], relativedelta.relativedelta
-        ],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    datetime_expression: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | dt.datetime,
+    interval: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | relativedelta.relativedelta,
+) -> series.Series | bigframes.core.col.Expression:
     """Adds a specified time interval to a DATETIME value."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _DATETIME_ADD_OP,
@@ -240,40 +228,34 @@ def datetime_add(
 
 
 def datetime_diff(
-    end_datetime: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], dt.datetime],
-    ],
-    start_datetime: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], dt.datetime],
-    ],
-    granularity: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[
-            Literal[
-                "YEAR",
-                "ISOYEAR",
-                "QUARTER",
-                "MONTH",
-                "WEEK",
-                "ISOWEEK",
-                "DAY",
-                "DAYOFWEEK",
-                "DAYOFYEAR",
-                "HOUR",
-                "MINUTE",
-                "SECOND",
-                "MILLISECOND",
-                "MICROSECOND",
-            ],
-            Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
-        ],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    end_datetime: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | dt.datetime,
+    start_datetime: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | dt.datetime,
+    granularity: series.Series
+    | bigframes.core.col.Expression
+    | Literal[
+        "YEAR",
+        "ISOYEAR",
+        "QUARTER",
+        "MONTH",
+        "WEEK",
+        "ISOWEEK",
+        "DAY",
+        "DAYOFWEEK",
+        "DAYOFYEAR",
+        "HOUR",
+        "MINUTE",
+        "SECOND",
+        "MILLISECOND",
+        "MICROSECOND",
+    ]
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
+) -> series.Series | bigframes.core.col.Expression:
     """Gets the number of unit boundaries between two DATETIME values (end_datetime - start_datetime) at a particular time granularity."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _DATETIME_DIFF_OP,
@@ -284,19 +266,15 @@ def datetime_diff(
 
 
 def datetime_sub(
-    datetime_expression: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], dt.datetime],
-    ],
-    interval: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[
-            Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], relativedelta.relativedelta
-        ],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    datetime_expression: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | dt.datetime,
+    interval: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | relativedelta.relativedelta,
+) -> series.Series | bigframes.core.col.Expression:
     """Subtracts a specified time interval from a DATETIME value."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _DATETIME_SUB_OP,
@@ -306,40 +284,34 @@ def datetime_sub(
 
 
 def datetime_trunc(
-    datetime_value: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], dt.datetime],
-    ],
-    granularity: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[
-            Literal[
-                "YEAR",
-                "ISOYEAR",
-                "QUARTER",
-                "MONTH",
-                "WEEK",
-                "ISOWEEK",
-                "DAY",
-                "DAYOFWEEK",
-                "DAYOFYEAR",
-                "HOUR",
-                "MINUTE",
-                "SECOND",
-                "MILLISECOND",
-                "MICROSECOND",
-            ],
-            Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
-        ],
-    ],
-    time_zone: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-    ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    datetime_value: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | dt.datetime,
+    granularity: series.Series
+    | bigframes.core.col.Expression
+    | Literal[
+        "YEAR",
+        "ISOYEAR",
+        "QUARTER",
+        "MONTH",
+        "WEEK",
+        "ISOWEEK",
+        "DAY",
+        "DAYOFWEEK",
+        "DAYOFYEAR",
+        "HOUR",
+        "MINUTE",
+        "SECOND",
+        "MILLISECOND",
+        "MICROSECOND",
+    ]
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
+    time_zone: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | str = sentinels.Sentinel.ARGUMENT_DEFAULT,
+) -> series.Series | bigframes.core.col.Expression:
     """Truncates a DATETIME or TIMESTAMP value at a particular granularity."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _DATETIME_TRUNC_OP,
@@ -350,17 +322,15 @@ def datetime_trunc(
 
 
 def format_datetime(
-    format_string: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-    ],
-    datetime_expr: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], dt.datetime],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    format_string: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | str,
+    datetime_expr: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | dt.datetime,
+) -> series.Series | bigframes.core.col.Expression:
     """Formats a DATETIME value according to a specified format string."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _FORMAT_DATETIME_OP,
@@ -370,17 +340,15 @@ def format_datetime(
 
 
 def parse_datetime(
-    format_string: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-    ],
-    datetime_string: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    format_string: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | str,
+    datetime_string: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | str,
+) -> series.Series | bigframes.core.col.Expression:
     """Converts a STRING value to a DATETIME value."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _PARSE_DATETIME_OP,

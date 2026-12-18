@@ -18,7 +18,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal, Union
+from typing import Any, Literal
 
 import bigframes.core.col
 import bigframes.core.googlesql
@@ -46,12 +46,11 @@ _TEXT_ANALYZE_OP = googlesql.GoogleSqlScalarOp(
 
 
 def bag_of_words(
-    tokenized_document: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Any, Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    tokenized_document: series.Series
+    | bigframes.core.col.Expression
+    | Any
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
+) -> series.Series | bigframes.core.col.Expression:
     """Gets the frequency of each term (token) in a tokenized document."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _BAG_OF_WORDS_OP,
@@ -60,22 +59,19 @@ def bag_of_words(
 
 
 def text_analyze(
-    text: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-    ],
-    analyzer: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-    ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-    analyzer_options: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-    ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    text: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | str,
+    analyzer: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | str = sentinels.Sentinel.ARGUMENT_DEFAULT,
+    analyzer_options: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | str = sentinels.Sentinel.ARGUMENT_DEFAULT,
+) -> series.Series | bigframes.core.col.Expression:
     """Extracts terms (tokens) from text and converts them into a tokenized document."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _TEXT_ANALYZE_OP,

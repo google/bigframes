@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import datetime as dt
 import decimal
-from typing import Any, Literal, Optional, TypeVar, Union
+from typing import Any, Literal, TypeVar
 
 from dateutil import relativedelta
 
@@ -39,9 +39,9 @@ import bigframes.series as series
 
 def {{ func.name }}(
 {% for arg in func.args %}
-    {{ arg.name }}: Union[series.Series, bigframes.core.col.Expression, {{ arg.type_hint }}]{% if arg.default %} = {{ arg.default }}{% endif %},
+    {{ arg.name }}: series.Series | bigframes.core.col.Expression | {{ arg.type_hint }}{% if arg.default %} = {{ arg.default }}{% endif %},
 {% endfor %}
-) -> Union[series.Series, bigframes.core.col.Expression]:
+) -> series.Series | bigframes.core.col.Expression:
     """{{ func.description | indent(4) }}"""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         {{ func.op_name }},

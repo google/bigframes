@@ -18,7 +18,7 @@ from bigframes import dtypes
 
 pytest.importorskip("jinja2")
 
-from bigquery_generator import data_models, template_renderer
+from bigquery_generator import constants, data_models, template_renderer
 
 
 @pytest.mark.parametrize(
@@ -229,3 +229,78 @@ def test_render_signature_def_upper_case_list_arg():
     actual_dtype = sig_fn(dtypes.list_type(dtypes.STRING_DTYPE))
 
     assert actual_dtype == dtypes.STRING_DTYPE
+
+
+@pytest.mark.parametrize(
+    ("types", "expected"),
+    [
+        (frozenset(), "Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]"),
+        (frozenset({"string"}), "Literal[sentinels.Sentinel.ARGUMENT_DEFAULT] | str"),
+        (
+            frozenset({"string", "binary"}),
+            "Literal[sentinels.Sentinel.ARGUMENT_DEFAULT] | bytes | str",
+        ),
+        (
+            frozenset({"i64", "int64"}),
+            "Literal[sentinels.Sentinel.ARGUMENT_DEFAULT] | int",
+        ),
+    ],
+)
+def test_func_arg_type_hint_uses_pipe_union(types: frozenset[str], expected: str):
+    arg = data_models.BigFramesFuncArg(
+        name="x", types=types, optional=True, keyword_only=False
+    )
+    assert arg.type_hint == expected
+
+
+def test_render_uses_pep604_type_hints():
+    module = data_models.BQModule(
+        yaml_file=constants.DATA_DIR / "global_namespace" / "demo.yaml",
+        functions=(
+            data_models.BQFunc(
+                name="demo",
+                description="test",
+                series_accessor_arg="x",
+                impls=(
+                    data_models.BQFuncImpl(
+                        args=(
+                            data_models.BQFuncArg("x", "string", False, False),
+                            data_models.BQFuncArg("y", "string", True, False),
+                        ),
+                        return_type="string",
+                    ),
+                    data_models.BQFuncImpl(
+                        args=(
+                            data_models.BQFuncArg("x", "string", False, False),
+                            data_models.BQFuncArg("y", "binary", True, False),
+                        ),
+                        return_type="string",
+                    ),
+                ),
+            ),
+        ),
+    )
+
+    op_content = template_renderer.render_operation(module)
+    core_content, pandas_content, bigframes_content = template_renderer.render_accessor(
+        [module]
+    )
+
+    for content in (op_content, core_content, pandas_content, bigframes_content):
+        assert "Optional" not in content
+        assert "Union" not in content
+
+    assert (
+        "y: series.Series | bigframes.core.col.Expression | "
+        "Literal[sentinels.Sentinel.ARGUMENT_DEFAULT] | bytes | str = "
+        "sentinels.Sentinel.ARGUMENT_DEFAULT,"
+    ) in op_content
+    assert ") -> series.Series | bigframes.core.col.Expression:" in op_content
+    assert (
+        "y: series.Series | col.Expression | "
+        "Literal[sentinels.Sentinel.ARGUMENT_DEFAULT] | bytes | str = "
+        "sentinels.Sentinel.ARGUMENT_DEFAULT,"
+    ) in core_content
+    assert "session: session.Session | None = None," in core_content
+    assert "self, session: session.Session | None = None" in pandas_content
+    assert "self, session: session.Session | None = None" in bigframes_content

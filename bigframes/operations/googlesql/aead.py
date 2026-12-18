@@ -18,7 +18,7 @@
 
 from __future__ import annotations
 
-from typing import Literal, Union
+from typing import Literal
 
 import bigframes.core.col
 import bigframes.core.googlesql
@@ -45,22 +45,20 @@ _ENCRYPT_OP = googlesql.GoogleSqlScalarOp(
 
 
 def decrypt_bytes(
-    keyset: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes, dict],
-    ],
-    ciphertext: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes],
-    ],
-    additional_data: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    keyset: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | bytes
+    | dict,
+    ciphertext: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | bytes,
+    additional_data: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | bytes,
+) -> series.Series | bigframes.core.col.Expression:
     """Uses the matching key from keyset to decrypt ciphertext and verifies the integrity of the data using additional_data. Returns an error if decryption or verification fails."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _DECRYPT_BYTES_OP,
@@ -71,22 +69,20 @@ def decrypt_bytes(
 
 
 def decrypt_string(
-    keyset: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes, dict],
-    ],
-    ciphertext: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes],
-    ],
-    additional_data: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    keyset: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | bytes
+    | dict,
+    ciphertext: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | bytes,
+    additional_data: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | str,
+) -> series.Series | bigframes.core.col.Expression:
     """Like AEAD.DECRYPT_BYTES, but where additional_data is of type STRING."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _DECRYPT_STRING_OP,
@@ -97,22 +93,22 @@ def decrypt_string(
 
 
 def encrypt(
-    keyset: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes, dict],
-    ],
-    plaintext: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes, str],
-    ],
-    additional_data: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes, str],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    keyset: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | bytes
+    | dict,
+    plaintext: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | bytes
+    | str,
+    additional_data: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | bytes
+    | str,
+) -> series.Series | bigframes.core.col.Expression:
     """Encrypts plaintext using the primary cryptographic key in keyset. The algorithm of the primary key must be AEAD_AES_GCM_256. Binds the ciphertext to the context defined by additional_data. Returns NULL if any input is NULL."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _ENCRYPT_OP,

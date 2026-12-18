@@ -23,9 +23,7 @@ import datetime as dt
 from typing import (
     Any,
     Literal,
-    Optional,
     TypeVar,
-    Union,
     cast,
 )
 
@@ -56,18 +54,16 @@ class BigQuerySeriesAccessor(
 
     def deterministic_decrypt_bytes(
         self,
-        ciphertext: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes],
-        ],
-        additional_data: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes],
-        ],
+        ciphertext: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | bytes,
+        additional_data: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | bytes,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Uses the matching key from `keyset` to decrypt `ciphertext` and verifies the integrity of the data using `additional_data`. Returns an error if decryption fails."""
         from bigframes.operations.googlesql.global_namespace.aead_encryption import (
@@ -93,18 +89,16 @@ class BigQuerySeriesAccessor(
 
     def deterministic_decrypt_string(
         self,
-        ciphertext: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes],
-        ],
-        additional_data: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-        ],
+        ciphertext: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | bytes,
+        additional_data: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | str,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Like `DETERMINISTIC_DECRYPT_BYTES`, but where plaintext is of type STRING."""
         from bigframes.operations.googlesql.global_namespace.aead_encryption import (
@@ -130,18 +124,18 @@ class BigQuerySeriesAccessor(
 
     def deterministic_encrypt(
         self,
-        plaintext: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes, str],
-        ],
-        additional_data: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes, str],
-        ],
+        plaintext: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | bytes
+        | str,
+        additional_data: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | bytes
+        | str,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Encrypts `plaintext` using the primary cryptographic key in `keyset` using deterministic AEAD. The algorithm of the primary key must be `DETERMINISTIC_AEAD_AES_SIV_CMAC_256`. Binds the ciphertext to the context defined by `additional_data`. Returns `NULL` if any input is `NULL`."""
         from bigframes.operations.googlesql.global_namespace.aead_encryption import (
@@ -167,13 +161,12 @@ class BigQuerySeriesAccessor(
 
     def array_concat(
         self,
-        array_expression_2: Union[
-            series.Series,
-            col.Expression,
-            Union[Any, Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]],
-        ],
+        array_expression_2: series.Series
+        | col.Expression
+        | Any
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Concatenates one or more arrays with the same element type into a single array."""
         from bigframes.operations.googlesql.global_namespace.array import (
@@ -198,7 +191,7 @@ class BigQuerySeriesAccessor(
     def array_first(
         self,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Takes an array and returns the first element in the array."""
         from bigframes.operations.googlesql.global_namespace.array import (
@@ -213,13 +206,12 @@ class BigQuerySeriesAccessor(
 
     def array_first_n(
         self,
-        n: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], int],
-        ],
+        n: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | int,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Returns a prefix of `input_array` consisting of the first `n` elements."""
         from bigframes.operations.googlesql.global_namespace.array import (
@@ -243,13 +235,12 @@ class BigQuerySeriesAccessor(
 
     def array_includes(
         self,
-        search_value: Union[
-            series.Series,
-            col.Expression,
-            Union[Any, Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]],
-        ],
+        search_value: series.Series
+        | col.Expression
+        | Any
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Takes an array and returns `TRUE` if there is an element in the array that is equal to the search_value."""
         from bigframes.operations.googlesql.global_namespace.array import (
@@ -273,13 +264,12 @@ class BigQuerySeriesAccessor(
 
     def array_includes_all(
         self,
-        search_values: Union[
-            series.Series,
-            col.Expression,
-            Union[Any, Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]],
-        ],
+        search_values: series.Series
+        | col.Expression
+        | Any
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Takes an array to search and an array of search values. Returns `TRUE` if all search values are in the array to search, otherwise returns `FALSE`."""
         from bigframes.operations.googlesql.global_namespace.array import (
@@ -303,13 +293,12 @@ class BigQuerySeriesAccessor(
 
     def array_includes_any(
         self,
-        search_values: Union[
-            series.Series,
-            col.Expression,
-            Union[Any, Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]],
-        ],
+        search_values: series.Series
+        | col.Expression
+        | Any
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Takes an array to search and an array of search values. Returns `TRUE` if any search values are in the array to search, otherwise returns `FALSE`."""
         from bigframes.operations.googlesql.global_namespace.array import (
@@ -334,7 +323,7 @@ class BigQuerySeriesAccessor(
     def array_is_distinct(
         self,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Returns `TRUE` if the array contains no repeated elements, using the same equality comparison logic as `SELECT DISTINCT`."""
         from bigframes.operations.googlesql.global_namespace.array import (
@@ -350,7 +339,7 @@ class BigQuerySeriesAccessor(
     def array_last(
         self,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Takes an array and returns the last element in the array."""
         from bigframes.operations.googlesql.global_namespace.array import (
@@ -366,7 +355,7 @@ class BigQuerySeriesAccessor(
     def array_length(
         self,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Compute the length of each array element in the Series.
 
@@ -429,7 +418,7 @@ class BigQuerySeriesAccessor(
     def array_reverse(
         self,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Returns the input `ARRAY` with elements in reverse order."""
         from bigframes.operations.googlesql.global_namespace.array import (
@@ -444,18 +433,16 @@ class BigQuerySeriesAccessor(
 
     def array_slice(
         self,
-        start_offset: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], int],
-        ],
-        end_offset: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], int],
-        ],
+        start_offset: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | int,
+        end_offset: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | int,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Returns an array containing zero or more consecutive elements from the input array."""
         from bigframes.operations.googlesql.global_namespace.array import (
@@ -481,18 +468,18 @@ class BigQuerySeriesAccessor(
 
     def array_to_string(
         self,
-        delimiter: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes, str],
-        ],
-        null_text: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes, str],
-        ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
+        delimiter: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | bytes
+        | str,
+        null_text: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | bytes
+        | str = sentinels.Sentinel.ARGUMENT_DEFAULT,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Converts array elements within a Series into delimited strings.
 
@@ -564,13 +551,12 @@ class BigQuerySeriesAccessor(
 
     def flatten(
         self,
-        depth: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], int],
-        ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
+        depth: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | int = sentinels.Sentinel.ARGUMENT_DEFAULT,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Takes an array of nested data and flattens a specific part of it into a single, flat array with the [array elements field access operator][array-el-field-operator]. Returns `NULL` if the input value is `NULL`."""
         from bigframes.operations.googlesql.global_namespace.array import (
@@ -595,7 +581,7 @@ class BigQuerySeriesAccessor(
     def bit_count(
         self,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """The input, `expression`, must be an integer or `BYTES`. Returns the number of bits that are set in the input expression. For signed integers, this is the number of bits in two's complement form."""
         from bigframes.operations.googlesql.global_namespace.bit import (
@@ -611,7 +597,7 @@ class BigQuerySeriesAccessor(
     def bool_(
         self,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Converts a JSON boolean to a SQL BOOL value."""
         from bigframes.operations.googlesql.global_namespace.conversion import (
@@ -626,13 +612,12 @@ class BigQuerySeriesAccessor(
 
     def double(
         self,
-        wide_number_mode: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-        ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
+        wide_number_mode: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | str = sentinels.Sentinel.ARGUMENT_DEFAULT,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Converts a JSON number to a SQL FLOAT64 value."""
         from bigframes.operations.googlesql.global_namespace.conversion import (
@@ -656,13 +641,12 @@ class BigQuerySeriesAccessor(
 
     def float64(
         self,
-        wide_number_mode: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-        ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
+        wide_number_mode: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | str = sentinels.Sentinel.ARGUMENT_DEFAULT,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Converts a JSON number to a SQL FLOAT64 value."""
         from bigframes.operations.googlesql.global_namespace.conversion import (
@@ -687,7 +671,7 @@ class BigQuerySeriesAccessor(
     def int64(
         self,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Converts a JSON number to a SQL INT64 value."""
         from bigframes.operations.googlesql.global_namespace.conversion import (
@@ -703,7 +687,7 @@ class BigQuerySeriesAccessor(
     def parse_bignumeric(
         self,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Converts a STRING to a BIGNUMERIC value."""
         from bigframes.operations.googlesql.global_namespace.conversion import (
@@ -719,7 +703,7 @@ class BigQuerySeriesAccessor(
     def parse_numeric(
         self,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Converts a STRING to a NUMERIC value."""
         from bigframes.operations.googlesql.global_namespace.conversion import (
@@ -734,13 +718,12 @@ class BigQuerySeriesAccessor(
 
     def string(
         self,
-        timezone: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-        ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
+        timezone: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | str = sentinels.Sentinel.ARGUMENT_DEFAULT,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Converts a value to a STRING value."""
         from bigframes.operations.googlesql.global_namespace.conversion import (
@@ -764,28 +747,24 @@ class BigQuerySeriesAccessor(
 
     def date(
         self,
-        time_zone_expression: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-        ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-        year: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], int],
-        ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-        month: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], int],
-        ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-        day: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], int],
-        ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
+        time_zone_expression: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | str = sentinels.Sentinel.ARGUMENT_DEFAULT,
+        year: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | int = sentinels.Sentinel.ARGUMENT_DEFAULT,
+        month: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | int = sentinels.Sentinel.ARGUMENT_DEFAULT,
+        day: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | int = sentinels.Sentinel.ARGUMENT_DEFAULT,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Constructs or extracts a date."""
         from bigframes.operations.googlesql.global_namespace.date import (
@@ -815,16 +794,12 @@ class BigQuerySeriesAccessor(
 
     def date_add(
         self,
-        interval: Union[
-            series.Series,
-            col.Expression,
-            Union[
-                Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
-                relativedelta.relativedelta,
-            ],
-        ],
+        interval: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | relativedelta.relativedelta,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Adds a specified time interval to a DATE."""
         from bigframes.operations.googlesql.global_namespace.date import (
@@ -848,36 +823,31 @@ class BigQuerySeriesAccessor(
 
     def date_diff(
         self,
-        start_date: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], dt.date],
-        ],
-        granularity: Union[
-            series.Series,
-            col.Expression,
-            Union[
-                Literal[
-                    "YEAR",
-                    "ISOYEAR",
-                    "QUARTER",
-                    "MONTH",
-                    "WEEK",
-                    "ISOWEEK",
-                    "DAY",
-                    "DAYOFWEEK",
-                    "DAYOFYEAR",
-                    "HOUR",
-                    "MINUTE",
-                    "SECOND",
-                    "MILLISECOND",
-                    "MICROSECOND",
-                ],
-                Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
-            ],
-        ],
+        start_date: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | dt.date,
+        granularity: series.Series
+        | col.Expression
+        | Literal[
+            "YEAR",
+            "ISOYEAR",
+            "QUARTER",
+            "MONTH",
+            "WEEK",
+            "ISOWEEK",
+            "DAY",
+            "DAYOFWEEK",
+            "DAYOFYEAR",
+            "HOUR",
+            "MINUTE",
+            "SECOND",
+            "MILLISECOND",
+            "MICROSECOND",
+        ]
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Gets the number of unit boundaries between two DATE values (end_date - start_date) at a particular time granularity."""
         from bigframes.operations.googlesql.global_namespace.date import (
@@ -904,7 +874,7 @@ class BigQuerySeriesAccessor(
     def date_from_unix_date(
         self,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Interprets an INT64 expression as the number of days since 1970-01-01."""
         from bigframes.operations.googlesql.global_namespace.date import (
@@ -919,16 +889,12 @@ class BigQuerySeriesAccessor(
 
     def date_sub(
         self,
-        interval: Union[
-            series.Series,
-            col.Expression,
-            Union[
-                Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
-                relativedelta.relativedelta,
-            ],
-        ],
+        interval: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | relativedelta.relativedelta,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Subtracts a specified time interval from a DATE."""
         from bigframes.operations.googlesql.global_namespace.date import (
@@ -952,31 +918,27 @@ class BigQuerySeriesAccessor(
 
     def date_trunc(
         self,
-        granularity: Union[
-            series.Series,
-            col.Expression,
-            Union[
-                Literal[
-                    "YEAR",
-                    "ISOYEAR",
-                    "QUARTER",
-                    "MONTH",
-                    "WEEK",
-                    "ISOWEEK",
-                    "DAY",
-                    "DAYOFWEEK",
-                    "DAYOFYEAR",
-                    "HOUR",
-                    "MINUTE",
-                    "SECOND",
-                    "MILLISECOND",
-                    "MICROSECOND",
-                ],
-                Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
-            ],
-        ],
+        granularity: series.Series
+        | col.Expression
+        | Literal[
+            "YEAR",
+            "ISOYEAR",
+            "QUARTER",
+            "MONTH",
+            "WEEK",
+            "ISOWEEK",
+            "DAY",
+            "DAYOFWEEK",
+            "DAYOFYEAR",
+            "HOUR",
+            "MINUTE",
+            "SECOND",
+            "MILLISECOND",
+            "MICROSECOND",
+        ]
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Truncates a DATE, DATETIME, or TIMESTAMP value at a particular granularity."""
         from bigframes.operations.googlesql.global_namespace.date import (
@@ -1000,36 +962,31 @@ class BigQuerySeriesAccessor(
 
     def extract(
         self,
-        part: Union[
-            series.Series,
-            col.Expression,
-            Union[
-                Literal[
-                    "YEAR",
-                    "ISOYEAR",
-                    "QUARTER",
-                    "MONTH",
-                    "WEEK",
-                    "ISOWEEK",
-                    "DAY",
-                    "DAYOFWEEK",
-                    "DAYOFYEAR",
-                    "HOUR",
-                    "MINUTE",
-                    "SECOND",
-                    "MILLISECOND",
-                    "MICROSECOND",
-                ],
-                Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
-            ],
-        ],
-        time_zone: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-        ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
+        part: series.Series
+        | col.Expression
+        | Literal[
+            "YEAR",
+            "ISOYEAR",
+            "QUARTER",
+            "MONTH",
+            "WEEK",
+            "ISOWEEK",
+            "DAY",
+            "DAYOFWEEK",
+            "DAYOFYEAR",
+            "HOUR",
+            "MINUTE",
+            "SECOND",
+            "MILLISECOND",
+            "MICROSECOND",
+        ]
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
+        time_zone: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | str = sentinels.Sentinel.ARGUMENT_DEFAULT,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Returns the value corresponding to the specified date part."""
         from bigframes.operations.googlesql.global_namespace.date import (
@@ -1055,13 +1012,12 @@ class BigQuerySeriesAccessor(
 
     def format_date(
         self,
-        format_string: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-        ],
+        format_string: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | str,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Formats a DATE value according to a specified format string."""
         from bigframes.operations.googlesql.global_namespace.date import (
@@ -1085,31 +1041,29 @@ class BigQuerySeriesAccessor(
 
     def last_day(
         self,
-        date_part: Union[
-            series.Series,
-            col.Expression,
-            Union[
-                Literal[
-                    "YEAR",
-                    "ISOYEAR",
-                    "QUARTER",
-                    "MONTH",
-                    "WEEK",
-                    "ISOWEEK",
-                    "DAY",
-                    "DAYOFWEEK",
-                    "DAYOFYEAR",
-                    "HOUR",
-                    "MINUTE",
-                    "SECOND",
-                    "MILLISECOND",
-                    "MICROSECOND",
-                ],
-                Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
-            ],
+        date_part: series.Series
+        | col.Expression
+        | Literal[
+            "YEAR",
+            "ISOYEAR",
+            "QUARTER",
+            "MONTH",
+            "WEEK",
+            "ISOWEEK",
+            "DAY",
+            "DAYOFWEEK",
+            "DAYOFYEAR",
+            "HOUR",
+            "MINUTE",
+            "SECOND",
+            "MILLISECOND",
+            "MICROSECOND",
+        ]
+        | Literal[
+            sentinels.Sentinel.ARGUMENT_DEFAULT
         ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Returns the last day from a date expression. This is commonly used to return the last day of the month."""
         from bigframes.operations.googlesql.global_namespace.date import (
@@ -1133,13 +1087,12 @@ class BigQuerySeriesAccessor(
 
     def parse_date(
         self,
-        format_string: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-        ],
+        format_string: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | str,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Converts a STRING value to a DATE value."""
         from bigframes.operations.googlesql.global_namespace.date import (
@@ -1164,7 +1117,7 @@ class BigQuerySeriesAccessor(
     def unix_date(
         self,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Returns the number of days since 1970-01-01."""
         from bigframes.operations.googlesql.global_namespace.date import (
@@ -1179,48 +1132,40 @@ class BigQuerySeriesAccessor(
 
     def datetime(
         self,
-        time_zone: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-        ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-        time_expression: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], dt.time],
-        ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-        year: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], int],
-        ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-        month: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], int],
-        ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-        day: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], int],
-        ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-        hour: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], int],
-        ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-        minute: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], int],
-        ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-        second: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], int],
-        ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
+        time_zone: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | str = sentinels.Sentinel.ARGUMENT_DEFAULT,
+        time_expression: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | dt.time = sentinels.Sentinel.ARGUMENT_DEFAULT,
+        year: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | int = sentinels.Sentinel.ARGUMENT_DEFAULT,
+        month: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | int = sentinels.Sentinel.ARGUMENT_DEFAULT,
+        day: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | int = sentinels.Sentinel.ARGUMENT_DEFAULT,
+        hour: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | int = sentinels.Sentinel.ARGUMENT_DEFAULT,
+        minute: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | int = sentinels.Sentinel.ARGUMENT_DEFAULT,
+        second: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | int = sentinels.Sentinel.ARGUMENT_DEFAULT,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Constructs a DATETIME value."""
         from bigframes.operations.googlesql.global_namespace.datetime import (
@@ -1258,16 +1203,12 @@ class BigQuerySeriesAccessor(
 
     def datetime_add(
         self,
-        interval: Union[
-            series.Series,
-            col.Expression,
-            Union[
-                Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
-                relativedelta.relativedelta,
-            ],
-        ],
+        interval: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | relativedelta.relativedelta,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Adds a specified time interval to a DATETIME value."""
         from bigframes.operations.googlesql.global_namespace.datetime import (
@@ -1291,36 +1232,31 @@ class BigQuerySeriesAccessor(
 
     def datetime_diff(
         self,
-        start_datetime: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], dt.datetime],
-        ],
-        granularity: Union[
-            series.Series,
-            col.Expression,
-            Union[
-                Literal[
-                    "YEAR",
-                    "ISOYEAR",
-                    "QUARTER",
-                    "MONTH",
-                    "WEEK",
-                    "ISOWEEK",
-                    "DAY",
-                    "DAYOFWEEK",
-                    "DAYOFYEAR",
-                    "HOUR",
-                    "MINUTE",
-                    "SECOND",
-                    "MILLISECOND",
-                    "MICROSECOND",
-                ],
-                Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
-            ],
-        ],
+        start_datetime: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | dt.datetime,
+        granularity: series.Series
+        | col.Expression
+        | Literal[
+            "YEAR",
+            "ISOYEAR",
+            "QUARTER",
+            "MONTH",
+            "WEEK",
+            "ISOWEEK",
+            "DAY",
+            "DAYOFWEEK",
+            "DAYOFYEAR",
+            "HOUR",
+            "MINUTE",
+            "SECOND",
+            "MILLISECOND",
+            "MICROSECOND",
+        ]
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Gets the number of unit boundaries between two DATETIME values (end_datetime - start_datetime) at a particular time granularity."""
         from bigframes.operations.googlesql.global_namespace.datetime import (
@@ -1346,16 +1282,12 @@ class BigQuerySeriesAccessor(
 
     def datetime_sub(
         self,
-        interval: Union[
-            series.Series,
-            col.Expression,
-            Union[
-                Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
-                relativedelta.relativedelta,
-            ],
-        ],
+        interval: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | relativedelta.relativedelta,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Subtracts a specified time interval from a DATETIME value."""
         from bigframes.operations.googlesql.global_namespace.datetime import (
@@ -1379,36 +1311,31 @@ class BigQuerySeriesAccessor(
 
     def datetime_trunc(
         self,
-        granularity: Union[
-            series.Series,
-            col.Expression,
-            Union[
-                Literal[
-                    "YEAR",
-                    "ISOYEAR",
-                    "QUARTER",
-                    "MONTH",
-                    "WEEK",
-                    "ISOWEEK",
-                    "DAY",
-                    "DAYOFWEEK",
-                    "DAYOFYEAR",
-                    "HOUR",
-                    "MINUTE",
-                    "SECOND",
-                    "MILLISECOND",
-                    "MICROSECOND",
-                ],
-                Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
-            ],
-        ],
-        time_zone: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-        ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
+        granularity: series.Series
+        | col.Expression
+        | Literal[
+            "YEAR",
+            "ISOYEAR",
+            "QUARTER",
+            "MONTH",
+            "WEEK",
+            "ISOWEEK",
+            "DAY",
+            "DAYOFWEEK",
+            "DAYOFYEAR",
+            "HOUR",
+            "MINUTE",
+            "SECOND",
+            "MILLISECOND",
+            "MICROSECOND",
+        ]
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
+        time_zone: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | str = sentinels.Sentinel.ARGUMENT_DEFAULT,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Truncates a DATETIME or TIMESTAMP value at a particular granularity."""
         from bigframes.operations.googlesql.global_namespace.datetime import (
@@ -1434,13 +1361,12 @@ class BigQuerySeriesAccessor(
 
     def format_datetime(
         self,
-        format_string: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-        ],
+        format_string: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | str,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Formats a DATETIME value according to a specified format string."""
         from bigframes.operations.googlesql.global_namespace.datetime import (
@@ -1464,13 +1390,12 @@ class BigQuerySeriesAccessor(
 
     def parse_datetime(
         self,
-        format_string: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-        ],
+        format_string: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | str,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Converts a STRING value to a DATETIME value."""
         from bigframes.operations.googlesql.global_namespace.datetime import (
@@ -1495,7 +1420,7 @@ class BigQuerySeriesAccessor(
     def farm_fingerprint(
         self,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Computes the fingerprint of a STRING or BYTES value using the FarmHash Fingerprint64 algorithm."""
         from bigframes.operations.googlesql.global_namespace.hash import (
@@ -1511,7 +1436,7 @@ class BigQuerySeriesAccessor(
     def md5(
         self,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Computes the hash of a STRING or BYTES value using the MD5 algorithm."""
         from bigframes.operations.googlesql.global_namespace.hash import md5 as md5_impl
@@ -1525,7 +1450,7 @@ class BigQuerySeriesAccessor(
     def sha1(
         self,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Computes the hash of a STRING or BYTES value using the SHA-1 algorithm."""
         from bigframes.operations.googlesql.global_namespace.hash import (
@@ -1541,7 +1466,7 @@ class BigQuerySeriesAccessor(
     def sha256(
         self,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Computes the hash of a STRING or BYTES value using the SHA-256 algorithm."""
         from bigframes.operations.googlesql.global_namespace.hash import (
@@ -1557,7 +1482,7 @@ class BigQuerySeriesAccessor(
     def sha512(
         self,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Computes the hash of a STRING or BYTES value using the SHA-512 algorithm."""
         from bigframes.operations.googlesql.global_namespace.hash import (
@@ -1573,7 +1498,7 @@ class BigQuerySeriesAccessor(
     def bag_of_words(
         self,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Gets the frequency of each term (token) in a tokenized document."""
         from bigframes.operations.googlesql.global_namespace.text_analysis import (
@@ -1588,18 +1513,16 @@ class BigQuerySeriesAccessor(
 
     def text_analyze(
         self,
-        analyzer: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-        ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-        analyzer_options: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-        ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
+        analyzer: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | str = sentinels.Sentinel.ARGUMENT_DEFAULT,
+        analyzer_options: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | str = sentinels.Sentinel.ARGUMENT_DEFAULT,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Extracts terms (tokens) from text and converts them into a tokenized document."""
         from bigframes.operations.googlesql.global_namespace.text_analysis import (
@@ -1629,18 +1552,16 @@ class AeadSeriesAccessor(abstract_series_accessor.AbstractBigQuerySeriesAccessor
 
     def decrypt_bytes(
         self,
-        ciphertext: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes],
-        ],
-        additional_data: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes],
-        ],
+        ciphertext: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | bytes,
+        additional_data: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | bytes,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Uses the matching key from keyset to decrypt ciphertext and verifies the integrity of the data using additional_data. Returns an error if decryption or verification fails."""
         from bigframes.operations.googlesql.aead import (
@@ -1666,18 +1587,16 @@ class AeadSeriesAccessor(abstract_series_accessor.AbstractBigQuerySeriesAccessor
 
     def decrypt_string(
         self,
-        ciphertext: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes],
-        ],
-        additional_data: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-        ],
+        ciphertext: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | bytes,
+        additional_data: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | str,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Like AEAD.DECRYPT_BYTES, but where additional_data is of type STRING."""
         from bigframes.operations.googlesql.aead import (
@@ -1703,18 +1622,18 @@ class AeadSeriesAccessor(abstract_series_accessor.AbstractBigQuerySeriesAccessor
 
     def encrypt(
         self,
-        plaintext: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes, str],
-        ],
-        additional_data: Union[
-            series.Series,
-            col.Expression,
-            Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes, str],
-        ],
+        plaintext: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | bytes
+        | str,
+        additional_data: series.Series
+        | col.Expression
+        | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+        | bytes
+        | str,
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """Encrypts plaintext using the primary cryptographic key in keyset. The algorithm of the primary key must be AEAD_AES_GCM_256. Binds the ciphertext to the context defined by additional_data. Returns NULL if any input is NULL."""
         from bigframes.operations.googlesql.aead import encrypt as encrypt_impl

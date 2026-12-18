@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from typing import cast, Optional, TypeVar
+from typing import cast, TypeVar
 
 from bigframes.core.logging import log_adapter
 from bigframes.extensions.core import series_accessor as core_accessor
@@ -24,7 +24,7 @@ class {{ ns.bigframes_class_name }}(core_accessor.{{ ns.class_name }}[T, S]):
         super().__init__(bf_obj)
 
     def _bf_from_series(
-        self, session: Optional[session.Session] = None
+        self, session: session.Session | None = None
     ) -> series.Series:
         return self._obj
 

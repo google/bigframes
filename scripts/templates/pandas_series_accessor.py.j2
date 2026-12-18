@@ -7,7 +7,7 @@
 
 from __future__ import annotations
 
-from typing import cast, Optional, TypeVar
+from typing import cast, TypeVar
 
 import pandas
 import pandas.api.extensions
@@ -31,7 +31,7 @@ class {{ ns.pandas_class_name }}(core_accessor.{{ ns.class_name }}[T, S]):
         super().__init__(pandas_obj)
 
     def _bf_from_series(
-        self, session: Optional[session.Session] = None
+        self, session: session.Session | None = None
     ) -> series.Series:
         if session is None:
             session = bf_session.get_global_session()

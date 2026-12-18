@@ -175,10 +175,7 @@ class BigFramesFuncArg:
             "Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]"
         ]
 
-        if len(types) > 1:
-            return "Union[" + ", ".join(sorted(set(types))) + "]"
-
-        return types[0]
+        return " | ".join(sorted(set(types)))
 
     @property
     def default(self) -> str | None:

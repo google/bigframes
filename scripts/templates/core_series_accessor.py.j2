@@ -12,9 +12,7 @@ import datetime as dt
 from typing import (
     Any,
     Literal,
-    Optional,
     TypeVar,
-    Union,
     cast,
 )
 
@@ -47,10 +45,10 @@ class {{ ns.class_name }}(abstract_series_accessor.AbstractBigQuerySeriesAccesso
     def {{ func.name }}(
         self,
         {% for arg in func.args if arg.name != func.series_accessor_arg %}
-        {{ arg.name }}: Union[series.Series, col.Expression, {{ arg.type_hint }}]{% if arg.default %} = {{ arg.default }}{% endif %},
+        {{ arg.name }}: series.Series | col.Expression | {{ arg.type_hint }}{% if arg.default %} = {{ arg.default }}{% endif %},
         {% endfor %}
         *,
-        session: Optional[session.Session] = None,
+        session: session.Session | None = None,
     ) -> S:
         """{{ func.description | indent(8) }}"""
         from {{ func.import_module }} import {{ func.name }} as {{ func.name }}_impl

@@ -18,7 +18,7 @@
 
 from __future__ import annotations
 
-from typing import Optional, TypeVar, cast
+from typing import TypeVar, cast
 
 from bigframes import dataframe, series, session
 from bigframes.core.logging import log_adapter
@@ -33,9 +33,7 @@ class BigframesBigQuerySeriesAccessor(core_accessor.BigQuerySeriesAccessor[T, S]
     def __init__(self, bf_obj: S):
         super().__init__(bf_obj)
 
-    def _bf_from_series(
-        self, session: Optional[session.Session] = None
-    ) -> series.Series:
+    def _bf_from_series(self, session: session.Session | None = None) -> series.Series:
         return self._obj
 
     def _to_dataframe(self, bf_df: dataframe.DataFrame) -> T:
@@ -58,9 +56,7 @@ class BigframesAeadSeriesAccessor(core_accessor.AeadSeriesAccessor[T, S]):
     def __init__(self, bf_obj: S):
         super().__init__(bf_obj)
 
-    def _bf_from_series(
-        self, session: Optional[session.Session] = None
-    ) -> series.Series:
+    def _bf_from_series(self, session: session.Session | None = None) -> series.Series:
         return self._obj
 
     def _to_dataframe(self, bf_df: dataframe.DataFrame) -> T:
@@ -75,9 +71,7 @@ class BigframesAiSeriesAccessor(core_accessor.AiSeriesAccessor[T, S]):
     def __init__(self, bf_obj: S):
         super().__init__(bf_obj)
 
-    def _bf_from_series(
-        self, session: Optional[session.Session] = None
-    ) -> series.Series:
+    def _bf_from_series(self, session: session.Session | None = None) -> series.Series:
         return self._obj
 
     def _to_dataframe(self, bf_df: dataframe.DataFrame) -> T:

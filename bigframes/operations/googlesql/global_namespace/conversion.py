@@ -19,7 +19,7 @@
 from __future__ import annotations
 
 import datetime as dt
-from typing import Literal, Union
+from typing import Literal
 
 import bigframes.core.col
 import bigframes.core.googlesql
@@ -72,12 +72,11 @@ _STRING_OP = googlesql.GoogleSqlScalarOp(
 
 
 def bool_(
-    json_string_expression: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    json_string_expression: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | str,
+) -> series.Series | bigframes.core.col.Expression:
     """Converts a JSON boolean to a SQL BOOL value."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _BOOL_OP,
@@ -86,17 +85,15 @@ def bool_(
 
 
 def double(
-    json_string_expression: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-    ],
-    wide_number_mode: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-    ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    json_string_expression: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | str,
+    wide_number_mode: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | str = sentinels.Sentinel.ARGUMENT_DEFAULT,
+) -> series.Series | bigframes.core.col.Expression:
     """Converts a JSON number to a SQL FLOAT64 value."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _DOUBLE_OP,
@@ -106,17 +103,15 @@ def double(
 
 
 def float64(
-    json_string_expression: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-    ],
-    wide_number_mode: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-    ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    json_string_expression: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | str,
+    wide_number_mode: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | str = sentinels.Sentinel.ARGUMENT_DEFAULT,
+) -> series.Series | bigframes.core.col.Expression:
     """Converts a JSON number to a SQL FLOAT64 value."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _FLOAT64_OP,
@@ -126,12 +121,11 @@ def float64(
 
 
 def int64(
-    json_string_expression: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    json_string_expression: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | str,
+) -> series.Series | bigframes.core.col.Expression:
     """Converts a JSON number to a SQL INT64 value."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _INT64_OP,
@@ -140,12 +134,11 @@ def int64(
 
 
 def parse_bignumeric(
-    string_expression: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    string_expression: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | str,
+) -> series.Series | bigframes.core.col.Expression:
     """Converts a STRING to a BIGNUMERIC value."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _PARSE_BIGNUMERIC_OP,
@@ -154,12 +147,11 @@ def parse_bignumeric(
 
 
 def parse_numeric(
-    string_expression: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    string_expression: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | str,
+) -> series.Series | bigframes.core.col.Expression:
     """Converts a STRING to a NUMERIC value."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _PARSE_NUMERIC_OP,
@@ -168,23 +160,18 @@ def parse_numeric(
 
 
 def string(
-    expression: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[
-            Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
-            dt.date,
-            dt.datetime,
-            dt.time,
-            str,
-        ],
-    ],
-    timezone: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], str],
-    ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    expression: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | dt.date
+    | dt.datetime
+    | dt.time
+    | str,
+    timezone: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | str = sentinels.Sentinel.ARGUMENT_DEFAULT,
+) -> series.Series | bigframes.core.col.Expression:
     """Converts a value to a STRING value."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _STRING_OP,

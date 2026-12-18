@@ -19,7 +19,7 @@
 from __future__ import annotations
 
 import decimal
-from typing import Any, Literal, Union
+from typing import Any, Literal
 
 import bigframes.core.col
 import bigframes.core.googlesql
@@ -526,17 +526,15 @@ _GENERATE_ARRAY_OP = googlesql.GoogleSqlScalarOp(
 
 
 def array_concat(
-    array_expression_1: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Any, Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]],
-    ],
-    array_expression_2: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Any, Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    array_expression_1: series.Series
+    | bigframes.core.col.Expression
+    | Any
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
+    array_expression_2: series.Series
+    | bigframes.core.col.Expression
+    | Any
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
+) -> series.Series | bigframes.core.col.Expression:
     """Concatenates one or more arrays with the same element type into a single array."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _ARRAY_CONCAT_OP,
@@ -546,12 +544,11 @@ def array_concat(
 
 
 def array_first(
-    array_expression: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Any, Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    array_expression: series.Series
+    | bigframes.core.col.Expression
+    | Any
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
+) -> series.Series | bigframes.core.col.Expression:
     """Takes an array and returns the first element in the array."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _ARRAY_FIRST_OP,
@@ -560,17 +557,15 @@ def array_first(
 
 
 def array_first_n(
-    input_array: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Any, Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]],
-    ],
-    n: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], int],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    input_array: series.Series
+    | bigframes.core.col.Expression
+    | Any
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
+    n: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | int,
+) -> series.Series | bigframes.core.col.Expression:
     """Returns a prefix of `input_array` consisting of the first `n` elements."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _ARRAY_FIRST_N_OP,
@@ -580,17 +575,15 @@ def array_first_n(
 
 
 def array_includes(
-    array_to_search: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Any, Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]],
-    ],
-    search_value: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Any, Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    array_to_search: series.Series
+    | bigframes.core.col.Expression
+    | Any
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
+    search_value: series.Series
+    | bigframes.core.col.Expression
+    | Any
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
+) -> series.Series | bigframes.core.col.Expression:
     """Takes an array and returns `TRUE` if there is an element in the array that is equal to the search_value."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _ARRAY_INCLUDES_OP,
@@ -600,17 +593,15 @@ def array_includes(
 
 
 def array_includes_all(
-    array_to_search: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Any, Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]],
-    ],
-    search_values: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Any, Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    array_to_search: series.Series
+    | bigframes.core.col.Expression
+    | Any
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
+    search_values: series.Series
+    | bigframes.core.col.Expression
+    | Any
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
+) -> series.Series | bigframes.core.col.Expression:
     """Takes an array to search and an array of search values. Returns `TRUE` if all search values are in the array to search, otherwise returns `FALSE`."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _ARRAY_INCLUDES_ALL_OP,
@@ -620,17 +611,15 @@ def array_includes_all(
 
 
 def array_includes_any(
-    array_to_search: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Any, Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]],
-    ],
-    search_values: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Any, Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    array_to_search: series.Series
+    | bigframes.core.col.Expression
+    | Any
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
+    search_values: series.Series
+    | bigframes.core.col.Expression
+    | Any
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
+) -> series.Series | bigframes.core.col.Expression:
     """Takes an array to search and an array of search values. Returns `TRUE` if any search values are in the array to search, otherwise returns `FALSE`."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _ARRAY_INCLUDES_ANY_OP,
@@ -640,12 +629,11 @@ def array_includes_any(
 
 
 def array_is_distinct(
-    array_expression: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Any, Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    array_expression: series.Series
+    | bigframes.core.col.Expression
+    | Any
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
+) -> series.Series | bigframes.core.col.Expression:
     """Returns `TRUE` if the array contains no repeated elements, using the same equality comparison logic as `SELECT DISTINCT`."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _ARRAY_IS_DISTINCT_OP,
@@ -654,12 +642,11 @@ def array_is_distinct(
 
 
 def array_last(
-    array_expression: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Any, Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    array_expression: series.Series
+    | bigframes.core.col.Expression
+    | Any
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
+) -> series.Series | bigframes.core.col.Expression:
     """Takes an array and returns the last element in the array."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _ARRAY_LAST_OP,
@@ -668,12 +655,11 @@ def array_last(
 
 
 def array_length(
-    series: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Any, Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    series: series.Series
+    | bigframes.core.col.Expression
+    | Any
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
+) -> series.Series | bigframes.core.col.Expression:
     """Compute the length of each array element in the Series.
 
     **Examples:**
@@ -729,12 +715,11 @@ def array_length(
 
 
 def array_reverse(
-    value: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Any, Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    value: series.Series
+    | bigframes.core.col.Expression
+    | Any
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
+) -> series.Series | bigframes.core.col.Expression:
     """Returns the input `ARRAY` with elements in reverse order."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _ARRAY_REVERSE_OP,
@@ -743,22 +728,19 @@ def array_reverse(
 
 
 def array_slice(
-    array_to_slice: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Any, Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]],
-    ],
-    start_offset: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], int],
-    ],
-    end_offset: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], int],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    array_to_slice: series.Series
+    | bigframes.core.col.Expression
+    | Any
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
+    start_offset: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | int,
+    end_offset: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | int,
+) -> series.Series | bigframes.core.col.Expression:
     """Returns an array containing zero or more consecutive elements from the input array."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _ARRAY_SLICE_OP,
@@ -769,22 +751,21 @@ def array_slice(
 
 
 def array_to_string(
-    series: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Any, Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]],
-    ],
-    delimiter: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes, str],
-    ],
-    null_text: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes, str],
-    ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    series: series.Series
+    | bigframes.core.col.Expression
+    | Any
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
+    delimiter: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | bytes
+    | str,
+    null_text: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | bytes
+    | str = sentinels.Sentinel.ARGUMENT_DEFAULT,
+) -> series.Series | bigframes.core.col.Expression:
     """Converts array elements within a Series into delimited strings.
 
     **Examples:**
@@ -841,17 +822,15 @@ def array_to_string(
 
 
 def flatten(
-    array_to_flatten: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Any, Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]],
-    ],
-    depth: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], int],
-    ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    array_to_flatten: series.Series
+    | bigframes.core.col.Expression
+    | Any
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT],
+    depth: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | int = sentinels.Sentinel.ARGUMENT_DEFAULT,
+) -> series.Series | bigframes.core.col.Expression:
     """Takes an array of nested data and flattens a specific part of it into a single, flat array with the [array elements field access operator][array-el-field-operator]. Returns `NULL` if the input value is `NULL`."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _FLATTEN_OP,
@@ -861,28 +840,25 @@ def flatten(
 
 
 def generate_array(
-    start_expression: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[
-            Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], decimal.Decimal, float, int
-        ],
-    ],
-    end_expression: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[
-            Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], decimal.Decimal, float, int
-        ],
-    ],
-    step_expression: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[
-            Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], decimal.Decimal, float, int
-        ],
-    ] = sentinels.Sentinel.ARGUMENT_DEFAULT,
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    start_expression: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | decimal.Decimal
+    | float
+    | int,
+    end_expression: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | decimal.Decimal
+    | float
+    | int,
+    step_expression: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | decimal.Decimal
+    | float
+    | int = sentinels.Sentinel.ARGUMENT_DEFAULT,
+) -> series.Series | bigframes.core.col.Expression:
     """Returns an array of values. The `start_expression` and `end_expression` parameters determine the inclusive start and end of the array."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _GENERATE_ARRAY_OP,

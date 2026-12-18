@@ -18,7 +18,7 @@
 
 from __future__ import annotations
 
-from typing import Any, Literal, Union
+from typing import Any, Literal
 
 import bigframes.core.col
 import bigframes.core.googlesql
@@ -35,12 +35,13 @@ _BIT_COUNT_OP = googlesql.GoogleSqlScalarOp(
 
 
 def bit_count(
-    expression: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Any, Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes, int],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    expression: series.Series
+    | bigframes.core.col.Expression
+    | Any
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | bytes
+    | int,
+) -> series.Series | bigframes.core.col.Expression:
     """The input, `expression`, must be an integer or `BYTES`. Returns the number of bits that are set in the input expression. For signed integers, this is the number of bits in two's complement form."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _BIT_COUNT_OP,

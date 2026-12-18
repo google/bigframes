@@ -18,7 +18,7 @@
 
 from __future__ import annotations
 
-from typing import Literal, Union
+from typing import Literal
 
 import bigframes.core.col
 import bigframes.core.googlesql
@@ -55,12 +55,12 @@ _SHA512_OP = googlesql.GoogleSqlScalarOp(
 
 
 def farm_fingerprint(
-    value: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes, str],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    value: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | bytes
+    | str,
+) -> series.Series | bigframes.core.col.Expression:
     """Computes the fingerprint of a STRING or BYTES value using the FarmHash Fingerprint64 algorithm."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _FARM_FINGERPRINT_OP,
@@ -69,12 +69,12 @@ def farm_fingerprint(
 
 
 def md5(
-    input: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes, str],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    input: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | bytes
+    | str,
+) -> series.Series | bigframes.core.col.Expression:
     """Computes the hash of a STRING or BYTES value using the MD5 algorithm."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _MD5_OP,
@@ -83,12 +83,12 @@ def md5(
 
 
 def sha1(
-    input: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes, str],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    input: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | bytes
+    | str,
+) -> series.Series | bigframes.core.col.Expression:
     """Computes the hash of a STRING or BYTES value using the SHA-1 algorithm."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _SHA1_OP,
@@ -97,12 +97,12 @@ def sha1(
 
 
 def sha256(
-    input: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes, str],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    input: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | bytes
+    | str,
+) -> series.Series | bigframes.core.col.Expression:
     """Computes the hash of a STRING or BYTES value using the SHA-256 algorithm."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _SHA256_OP,
@@ -111,12 +111,12 @@ def sha256(
 
 
 def sha512(
-    input: Union[
-        series.Series,
-        bigframes.core.col.Expression,
-        Union[Literal[sentinels.Sentinel.ARGUMENT_DEFAULT], bytes, str],
-    ],
-) -> Union[series.Series, bigframes.core.col.Expression]:
+    input: series.Series
+    | bigframes.core.col.Expression
+    | Literal[sentinels.Sentinel.ARGUMENT_DEFAULT]
+    | bytes
+    | str,
+) -> series.Series | bigframes.core.col.Expression:
     """Computes the hash of a STRING or BYTES value using the SHA-512 algorithm."""
     return bigframes.core.googlesql.apply_googlesql_scalar_op(
         _SHA512_OP,

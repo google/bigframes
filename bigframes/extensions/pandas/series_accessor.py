@@ -18,7 +18,7 @@
 
 from __future__ import annotations
 
-from typing import Optional, TypeVar, cast
+from typing import TypeVar, cast
 
 import pandas
 import pandas.api.extensions
@@ -38,9 +38,7 @@ class PandasBigQuerySeriesAccessor(core_accessor.BigQuerySeriesAccessor[T, S]):
     def __init__(self, pandas_obj: S):
         super().__init__(pandas_obj)
 
-    def _bf_from_series(
-        self, session: Optional[session.Session] = None
-    ) -> series.Series:
+    def _bf_from_series(self, session: session.Session | None = None) -> series.Series:
         if session is None:
             session = bf_session.get_global_session()
         return cast(series.Series, session.read_pandas(self._obj))
@@ -65,9 +63,7 @@ class PandasAeadSeriesAccessor(core_accessor.AeadSeriesAccessor[T, S]):
     def __init__(self, pandas_obj: S):
         super().__init__(pandas_obj)
 
-    def _bf_from_series(
-        self, session: Optional[session.Session] = None
-    ) -> series.Series:
+    def _bf_from_series(self, session: session.Session | None = None) -> series.Series:
         if session is None:
             session = bf_session.get_global_session()
         return cast(series.Series, session.read_pandas(self._obj))
@@ -84,9 +80,7 @@ class PandasAiSeriesAccessor(core_accessor.AiSeriesAccessor[T, S]):
     def __init__(self, pandas_obj: S):
         super().__init__(pandas_obj)
 
-    def _bf_from_series(
-        self, session: Optional[session.Session] = None
-    ) -> series.Series:
+    def _bf_from_series(self, session: session.Session | None = None) -> series.Series:
         if session is None:
             session = bf_session.get_global_session()
         return cast(series.Series, session.read_pandas(self._obj))

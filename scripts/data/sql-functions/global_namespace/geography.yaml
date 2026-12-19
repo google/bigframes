@@ -1,0 +1,69 @@
+urn: extension:google:bq_scalar_functions
+scalar_functions:
+  # TODO(b/598665154): Skipping a set of existing 11 functions that have already been handwritten: bigframes/bigquery/_operations/geo.py
+  - name: "st_asbinary"
+    description: "Converts a GEOGRAPHY value to a BYTES WKB geography value."
+    series_accessor_arg: geography_expression
+    impls:
+      # Signature: st_asbinary:geography
+      - args:
+          - name: "geography_expression"
+            value: geography
+            optional: false
+            keyword_only: false
+        return: binary
+  - name: "st_astext"
+    description: "Converts a GEOGRAPHY value to a STRING WKT geography value."
+    series_accessor_arg: geography_expression
+    impls:
+      # Signature: st_astext:geography
+      - args:
+          - name: "geography_expression"
+            value: geography
+            optional: false
+            keyword_only: false
+        return: string
+  - name: "st_dimension"
+    description: "Gets the dimension of the highest-dimensional element in a GEOGRAPHY value."
+    series_accessor_arg: geography_expression
+    impls:
+      # Signature: st_dimension:geography
+      - args:
+          - name: "geography_expression"
+            value: geography
+            optional: false
+            keyword_only: false
+        return: i64
+  - name: "st_isempty"
+    description: "Checks if a GEOGRAPHY value is empty."
+    series_accessor_arg: geography_expression
+    impls:
+      # Signature: st_isempty:geography
+      - args:
+          - name: "geography_expression"
+            value: geography
+            optional: false
+            keyword_only: false
+        return: boolean
+  - name: "st_x"
+    description: "Gets the longitude from a point GEOGRAPHY value."
+    series_accessor_arg: point_geography_expression
+    impls:
+      # Signature: st_x:geography
+      - args:
+          - name: "point_geography_expression"
+            value: geography
+            optional: false
+            keyword_only: false
+        return: fp64
+  - name: "st_y"
+    description: "Gets the latitude from a point GEOGRAPHY value."
+    series_accessor_arg: point_geography_expression
+    impls:
+      # Signature: st_y:geography
+      - args:
+          - name: "point_geography_expression"
+            value: geography
+            optional: false
+            keyword_only: false
+        return: fp64

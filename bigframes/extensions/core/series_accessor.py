@@ -1417,6 +1417,102 @@ class BigQuerySeriesAccessor(
         )
         return self._to_series(cast(series.Series, result))
 
+    def st_asbinary(
+        self,
+        *,
+        session: session.Session | None = None,
+    ) -> S:
+        """Converts a GEOGRAPHY value to a BYTES WKB geography value."""
+        from bigframes.operations.googlesql.global_namespace.geography import (
+            st_asbinary as st_asbinary_impl,
+        )
+
+        bf_series = self._bf_from_series(session)
+        result = st_asbinary_impl(
+            bf_series,
+        )
+        return self._to_series(cast(series.Series, result))
+
+    def st_astext(
+        self,
+        *,
+        session: session.Session | None = None,
+    ) -> S:
+        """Converts a GEOGRAPHY value to a STRING WKT geography value."""
+        from bigframes.operations.googlesql.global_namespace.geography import (
+            st_astext as st_astext_impl,
+        )
+
+        bf_series = self._bf_from_series(session)
+        result = st_astext_impl(
+            bf_series,
+        )
+        return self._to_series(cast(series.Series, result))
+
+    def st_dimension(
+        self,
+        *,
+        session: session.Session | None = None,
+    ) -> S:
+        """Gets the dimension of the highest-dimensional element in a GEOGRAPHY value."""
+        from bigframes.operations.googlesql.global_namespace.geography import (
+            st_dimension as st_dimension_impl,
+        )
+
+        bf_series = self._bf_from_series(session)
+        result = st_dimension_impl(
+            bf_series,
+        )
+        return self._to_series(cast(series.Series, result))
+
+    def st_isempty(
+        self,
+        *,
+        session: session.Session | None = None,
+    ) -> S:
+        """Checks if a GEOGRAPHY value is empty."""
+        from bigframes.operations.googlesql.global_namespace.geography import (
+            st_isempty as st_isempty_impl,
+        )
+
+        bf_series = self._bf_from_series(session)
+        result = st_isempty_impl(
+            bf_series,
+        )
+        return self._to_series(cast(series.Series, result))
+
+    def st_x(
+        self,
+        *,
+        session: session.Session | None = None,
+    ) -> S:
+        """Gets the longitude from a point GEOGRAPHY value."""
+        from bigframes.operations.googlesql.global_namespace.geography import (
+            st_x as st_x_impl,
+        )
+
+        bf_series = self._bf_from_series(session)
+        result = st_x_impl(
+            bf_series,
+        )
+        return self._to_series(cast(series.Series, result))
+
+    def st_y(
+        self,
+        *,
+        session: session.Session | None = None,
+    ) -> S:
+        """Gets the latitude from a point GEOGRAPHY value."""
+        from bigframes.operations.googlesql.global_namespace.geography import (
+            st_y as st_y_impl,
+        )
+
+        bf_series = self._bf_from_series(session)
+        result = st_y_impl(
+            bf_series,
+        )
+        return self._to_series(cast(series.Series, result))
+
     def farm_fingerprint(
         self,
         *,

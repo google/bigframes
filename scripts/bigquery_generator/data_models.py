@@ -237,6 +237,8 @@ class BigFramesFuncArg:
             return "dt.datetime(2025, 1, 1, 12, 0, 0, tzinfo=dt.timezone.utc)"
         if "datetime" in types:
             return "dt.datetime(2025, 1, 1, 12, 0, 0)"
+        if "geography" in types:
+            return "shapely.geometry.Point(1, 1)"
         if "i64" in types or "i32" in types or "int64" in types:
             return "1"
         if "fp64" in types or "float64" in types:

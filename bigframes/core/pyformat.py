@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import string
 import typing
-from typing import Any, Optional, Tuple, Union
+from typing import Any, Optional, Union
 
 import google.cloud.bigquery
 import pandas
@@ -111,24 +111,6 @@ def _field_to_template_value(
         return _pandas_df_to_sql(value, session=session, dry_run=dry_run, name=name)
 
     if isinstance(value, bigframes.dataframe.DataFrame):
-        import bigframes.core.bq_data as bq_data
-        import bigframes.core.nodes as nodes
-
-        # TODO(b/493608478): Remove this workaround for BigLake/Iceberg tables,
-        # which cannot currently be used in views, once a fix rolls out.
-        def is_biglake(
-            node: nodes.BigFrameNode, child_results: Tuple[bool, ...]
-        ) -> bool:
-            if isinstance(node, nodes.ReadTableNode):
-                return node.source.table.kind == bq_data.TableKind.LAKEHOUSE
-            return any(child_results)
-
-        contains_biglake = value._block.expr.node.reduce_up(is_biglake)
-
-        if contains_biglake:
-            sql_query, _, _ = value._to_sql_query(include_index=True)
-            return f"({sql_query})"
-
         return _table_to_sql(value._to_placeholder_table(dry_run=dry_run))
 
     if isinstance(value, str):

@@ -305,13 +305,18 @@ def test_read_gbq_table_lakehouse_aggregate_and_join(
 
 
 def test_read_gbq_colab_lakehouse_pyformat(lakehouse_session, lakehouse_table_id):
-    df = lakehouse_session.read_gbq_table(lakehouse_table_id)
+    df = lakehouse_session.read_gbq_table(lakehouse_table_id, columns=["id", "name"])
+    sql = "SELECT * FROM {df}"
 
-    result = lakehouse_session._read_gbq_colab(
-        "SELECT COUNT(*) AS n FROM {df}", pyformat_args={"df": df}
+    # Run the dry run first so it can't reuse the view created by the real query.
+    stats = lakehouse_session._read_gbq_colab(
+        sql, pyformat_args={"df": df}, dry_run=True
     )
+    result = lakehouse_session._read_gbq_colab(sql, pyformat_args={"df": df})
 
-    assert result["n"].to_pandas().tolist() == [8]
+    assert list(result.columns) == ["id", "name"]
+    pd.testing.assert_series_equal(pd.Series(stats["columnDtypes"]), result.dtypes)
+    assert sorted(result["id"].to_pandas().tolist()) == list(range(1, 9))
 
 
 def test_read_gbq_table_lakehouse_pinned_to_read_time(

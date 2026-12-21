@@ -22,6 +22,7 @@ from __future__ import annotations
 import datetime
 import decimal
 from typing import Any, Dict, List
+from unittest import mock
 
 import db_dtypes  # type: ignore
 import geopandas  # type: ignore
@@ -769,17 +770,32 @@ def test_pyformat_with_table_replaces_variables(table, expected_sql, session):
     assert got_sql == expected_sql
 
 
-def test_pyformat_with_bigframes_dataframe_lakehouse_native_table(session):
-    project_id = "my-project"
-    catalog_id = "my-catalog"
-    namespace_id = "my-namespace"
-    table_id = "my-table"
+@pytest.mark.parametrize(
+    ("dry_run", "expected_sql"),
+    (
+        pytest.param(False, "SELECT * FROM `proj`.`dset`.`temp_view`", id="view"),
+        pytest.param(True, "SELECT * FROM `proj`.`dset`.`temp_table`", id="dry-run"),
+    ),
+)
+def test_pyformat_with_bigframes_dataframe_lakehouse_native_table(
+    session, dry_run, expected_sql
+):
+    session._create_temp_table = mock.Mock(  # type: ignore
+        return_value=google.cloud.bigquery.TableReference.from_string(
+            "proj.dset.temp_table"
+        )
+    )
+    session._create_temp_view = mock.Mock(  # type: ignore
+        return_value=google.cloud.bigquery.TableReference.from_string(
+            "proj.dset.temp_view"
+        )
+    )
     schema = (google.cloud.bigquery.SchemaField("col", "INTEGER"),)
 
     lakehouse_table = bq_data.GbqNativeTable(
-        project_id=project_id,
-        dataset_id=f"{catalog_id}.{namespace_id}",
-        table_id=table_id,
+        project_id="my-project",
+        dataset_id="my-catalog.my-namespace",
+        table_id="my-table",
         physical_schema=schema,
         metadata=bq_data.TableMetadata(
             location=bq_data.BigQueryRegion("us-central1"),
@@ -792,12 +808,10 @@ def test_pyformat_with_bigframes_dataframe_lakehouse_native_table(session):
     df = bigframes.dataframe.DataFrame(block)
 
     got_sql = pyformat.pyformat(
-        "SELECT * FROM {df}", pyformat_args={"df": df}, session=session
+        "SELECT * FROM {df}",
+        pyformat_args={"df": df},
+        session=session,
+        dry_run=dry_run,
     )
 
-    assert got_sql.startswith("SELECT * FROM (SELECT")
-    assert got_sql.endswith(")")
-    assert project_id in got_sql
-    assert catalog_id in got_sql
-    assert namespace_id in got_sql
-    assert table_id in got_sql
+    assert got_sql == expected_sql

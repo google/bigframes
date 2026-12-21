@@ -37,7 +37,10 @@ import bigframes.core.sql
         pytest.param(123, "123", id="int"),
         pytest.param(123.75, "123.75", id="float"),
         pytest.param("abc", "'abc'", id="string"),
-        pytest.param(b"\x01\x02\x03ABC", "FROM_HEX('010203414243')", id="bytes"),
+        pytest.param(
+            b"\x01\x02\x03ABC", "CAST('010203414243' AS BYTES FORMAT 'HEX')", id="bytes"
+        ),
+        pytest.param(b"", "CAST('' AS BYTES FORMAT 'HEX')", id="empty_bytes"),
         pytest.param(
             decimal.Decimal("123.75"), "CAST(123.75 AS NUMERIC)", id="decimal"
         ),
@@ -182,25 +185,25 @@ def test_literal_for_geo():
         pytest.param(
             "(SELECT 1)",
             sql.dtypes.BYTES_DTYPE,
-            "FROM_HEX('2853454c454354203129')",
+            "CAST('2853454c454354203129' AS BYTES FORMAT 'HEX')",
             id="bytes_from_string",
         ),
         pytest.param(
             "é",
             sql.dtypes.BYTES_DTYPE,
-            "FROM_HEX('c3a9')",
+            "CAST('c3a9' AS BYTES FORMAT 'HEX')",
             id="bytes_from_non_ascii_string",
         ),
         pytest.param(
             pa.scalar(b"\\' x"),
             sql.dtypes.BYTES_DTYPE,
-            "FROM_HEX('5c272078')",
+            "CAST('5c272078' AS BYTES FORMAT 'HEX')",
             id="bytes_from_pyarrow_scalar",
         ),
         pytest.param(
             bytearray(b"ab"),
             sql.dtypes.BYTES_DTYPE,
-            "FROM_HEX('6162')",
+            "CAST('6162' AS BYTES FORMAT 'HEX')",
             id="bytes_from_bytearray",
         ),
     ),
@@ -211,7 +214,10 @@ def test_literal_explicit_dtype(value, dtype, expected):
 
 def test_literal_bytes_has_only_hex_digits_in_quotes():
     got = sql.to_sql(sql.literal(bytes(range(256))))
-    assert re.fullmatch(r"FROM_HEX\(\s*'[0-9a-f]{512}'\s*\)", got) is not None
+    assert (
+        re.fullmatch(r"CAST\(\s*'[0-9a-f]{512}'\s*AS BYTES FORMAT 'HEX'\)", got)
+        is not None
+    )
 
 
 def test_literal_bytes_from_unsupported_type_raises():
@@ -231,7 +237,7 @@ def test_literal_bytes_from_unsupported_type_raises():
         ),
         pytest.param(
             [b"\x01\x02\x03ABC", b"\x01\x02\x03ABC"],
-            "[FROM_HEX('010203414243'), FROM_HEX('010203414243')]",
+            "[\n  CAST('010203414243' AS BYTES FORMAT 'HEX'),\n  CAST('010203414243' AS BYTES FORMAT 'HEX')\n]",
             id="bytes",
         ),
         pytest.param(

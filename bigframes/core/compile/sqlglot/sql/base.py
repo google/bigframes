@@ -248,7 +248,11 @@ def _literal_with_known_dtype(
                 f"got {type(value).__name__}: {value}"
             )
         # Hex text is only 0-9 and a-f, so it has no quote or backslash to escape.
-        return sge.func("FROM_HEX", sge.convert(bytes(value).hex()))
+        return sge.Cast(
+            this=sge.convert(bytes(value).hex()),
+            to=sqlglot_type,
+            format=sge.convert("HEX"),
+        )
     elif dtypes.is_time_like(dtype):
         value = _unwrap_scalar(value)
         if isinstance(value, str):

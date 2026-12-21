@@ -1,1 +1,1 @@
-DETERMINISTIC_ENCRYPT(FROM_HEX('6b6579736574'), 'plaintext', 'additional_data')
+DETERMINISTIC_ENCRYPT(CAST('6b6579736574' AS BYTES FORMAT 'HEX'), 'plaintext', 'additional_data')

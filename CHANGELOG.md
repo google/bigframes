@@ -4,6 +4,26 @@
 
 [1]: https://pypi.org/project/bigframes/#history
 
+## [2.56.0](https://github.com/google/bigframes/compare/v2.55.0...v2.56.0) (2026-12-22)
+
+
+### Features
+
+* add geography functions to bigframes.bigquery module ([abc6624](https://github.com/google/bigframes/commit/abc6624b8f8d233189fd06599479d6dafcb90bc3))
+* add text analysis functions to bigframes.bigquery module ([210e6c1](https://github.com/google/bigframes/commit/210e6c12ed9d02ccbdf1dd4f9cb0abe61f8f9558))
+
+
+### Bug Fixes
+
+* avoid IndexError when a KMeans cluster has fewer than 5 rows ([2469048](https://github.com/google/bigframes/commit/2469048bc9a2278372e0c386eeef7fc6846e7b47))
+* avoid spurious BigQuery location warnings and fix REP errors ([8f83a4d](https://github.com/google/bigframes/commit/8f83a4d94876fb2ea28893aa13a2029725444e2e))
+* include named indexes in sessionless pandas dry-run SQL ([1c454e3](https://github.com/google/bigframes/commit/1c454e35849b15d679081ba8e26accc76e9a6405))
+* scope anonymous dataset UDF cleanup to bigframes_ prefix ([2a4eff2](https://github.com/google/bigframes/commit/2a4eff21babcd65614f4865059e9cd1a32bf3aab))
+* use a temporary view for Lakehouse DataFrames in SQL templates ([f427803](https://github.com/google/bigframes/commit/f4278038f8047de94a25f244655f2d7ee4bd59de))
+* use CAST(... AS BYTES FORMAT 'HEX') for SQLGlot BYTES literals ([acc7e1c](https://github.com/google/bigframes/commit/acc7e1c4bab241528fa04ae290ca9becbfc2d0af))
+* use optimal string alignment distance for location typo detection ([b044ac4](https://github.com/google/bigframes/commit/b044ac441e130bb1ec4f26a858b07a231d14e85c))
+* use qualified star for selection when exploding columns. ([c55c48a](https://github.com/google/bigframes/commit/c55c48a120a71d804dca435b58a148e9208a9240))
+
 ## [2.55.0](https://github.com/google/bigframes/compare/v2.54.0...v2.55.0) (2026-12-14)
 
 

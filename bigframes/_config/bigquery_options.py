@@ -35,6 +35,9 @@ SESSION_STARTED_MESSAGE = (
 
 
 UNKNOWN_LOCATION_MESSAGE = "The location '{location}' is set to an unknown value. Did you mean '{possibility}'?"
+_UNKNOWN_LOCATION_NO_SUGGESTION_MESSAGE = (
+    "The location '{location}' is set to an unknown value."
+)
 
 # Put the lock here rather than in BigQueryOptions so that BigQueryOptions
 # remains deepcopy-able.
@@ -76,17 +79,23 @@ def _warn_if_unknown_location(location: str | None, *, stacklevel: int = 3) -> N
 
     from bigframes._tools import strings as bf_strings
 
-    possibility = min(
-        sorted(bigframes.constants.ALL_BIGQUERY_LOCATIONS),
-        key=lambda item: bf_strings.levenshtein_distance(location, item),
+    possibility = bf_strings.closest_match(
+        location,
+        bigframes.constants.ALL_BIGQUERY_LOCATIONS,
+        case_insensitive=True,
+        max_distance=max(1, len(location) // 2),
     )
     # There are many layers before we get to (possibly) the user's code:
     # -> bpd.options.bigquery.location = "us-central-1"
     # -> location.setter / BigQueryOptions.__init__
     # -> _warn_if_unknown_location
-    msg = bfe.format_message(
-        UNKNOWN_LOCATION_MESSAGE.format(location=location, possibility=possibility)
-    )
+    if possibility is not None:
+        raw_msg = UNKNOWN_LOCATION_MESSAGE.format(
+            location=location, possibility=possibility
+        )
+    else:
+        raw_msg = _UNKNOWN_LOCATION_NO_SUGGESTION_MESSAGE.format(location=location)
+    msg = bfe.format_message(raw_msg)
     warnings.warn(msg, stacklevel=stacklevel, category=bfe.UnknownLocationWarning)
 
 

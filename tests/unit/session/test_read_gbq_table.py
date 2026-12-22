@@ -455,3 +455,67 @@ def test_sql_scalar_struct_field_name(name, quoted, compiler_name):
     compiled = _compile(series.to_frame(), compiler_name)
 
     _assert_name_stays_in_backticks(compiled, quoted)
+
+
+def test_check_columns_param_transposition_and_edge_cases():
+    from bigframes.session import loader
+
+    # Single-pass generator table_columns must not exhaust before suggestion lookup.
+    with pytest.raises(
+        ValueError,
+        match=r"Column 'int64_ocl' is not found\. Did you mean 'int64_col'\?",
+    ):
+        loader._check_columns_param(
+            ["int64_ocl"], (c for c in ["string_col", "int64_col"])
+        )
+
+    # Empty schema raises a clean ValueError without crashing in min().
+    with pytest.raises(ValueError, match=r"^Column 'missing' is not found\.$"):
+        loader._check_columns_param(["missing"], [])
+
+    # Non-string column name raises ValueError rather than TypeError.
+    with pytest.raises(ValueError, match=r"^Column '123' is not found\.$"):
+        loader._check_columns_param([123], ["col_a", "col_b"])  # type: ignore[list-item]
+
+    # Deterministic tie-breaking on unordered set.
+    with pytest.raises(
+        ValueError,
+        match=r"Column 'col2' is not found\. Did you mean 'col1'\?",
+    ):
+        loader._check_columns_param(["col2"], {"col4", "col1", "col3"})
+
+
+def test_check_index_col_param_transposition_and_edge_cases():
+    from bigframes.session import loader
+
+    # Single-pass generators for both index_cols and table_columns.
+    with pytest.raises(
+        ValueError,
+        match=(
+            r"Column 'int64_ocl' of `index_col` not found in this table\. "
+            r"Did you mean 'int64_col'\?"
+        ),
+    ):
+        loader._check_index_col_param(
+            (k for k in ["int64_ocl"]),
+            [],
+            table_columns=(c for c in ["string_col", "int64_col"]),
+        )
+
+    # Empty table_columns raises clean ValueError without suggestion.
+    with pytest.raises(
+        ValueError,
+        match=r"^Column 'missing' of `index_col` not found in this table\.$",
+    ):
+        loader._check_index_col_param(["missing"], [], table_columns=[])
+
+    # Non-string index key raises ValueError rather than TypeError.
+    with pytest.raises(
+        ValueError,
+        match=r"^Column '123' of `index_col` not found in this table\.$",
+    ):
+        loader._check_index_col_param(
+            [123],  # type: ignore[list-item]
+            [],
+            table_columns=["col_a", "col_b"],
+        )

@@ -166,6 +166,12 @@ def test_location_set_to_valid_no_warning(valid_location):
         ("us-central-1", "us-central1"),
         # Deletion
         ("asia-suth2", "asia-south2"),
+        # Transposition
+        ("us-ewst3", "us-west3"),
+        ("UE", "EU"),
+        # Uppercase typos should still match regional names rather than 'US'
+        ("US-EWST3", "us-west3"),
+        ("US-CENTRAL-1", "us-central1"),
     ],
 )
 def test_location_set_to_invalid_warning(invalid_location, possibility):
@@ -350,11 +356,32 @@ def test_location_setter_warning_as_error_does_not_mutate_state():
 
 
 def test_location_unknown_warning_tie_breaking_is_deterministic():
-    # "us-ewst3" has Levenshtein distance 2 to "us-east1", "us-east4",
-    # "us-east5", "us-east7", and "us-west3"; sorted order picks "us-east1".
+    # "us-east2" has OSA distance 1 to "us-east1", "us-east4",
+    # "us-east5", and "us-east7"; deterministic tie-breaking picks "us-east1".
     with pytest.warns(bigframes.exceptions.UnknownLocationWarning) as record:
-        bigquery_options.BigQueryOptions(location="us-ewst3")
+        bigquery_options.BigQueryOptions(location="us-east2")
     assert "Did you mean 'us-east1'?" in str(record[0].message).replace("\n", "")
+
+
+@pytest.mark.parametrize(
+    "invalid_location",
+    [
+        "   ",
+        "x",
+        "zz",
+        "99",
+        "CA",
+        "zzz",
+        "not-a-valid-location",
+        "x" * 50_000,
+    ],
+)
+def test_location_unknown_warning_omits_unrelated_suggestion(invalid_location):
+    with pytest.warns(bigframes.exceptions.UnknownLocationWarning) as record:
+        bigquery_options.BigQueryOptions(location=invalid_location)
+    msg = " ".join(str(record[0].message).split())
+    assert "is set to an unknown value." in msg
+    assert "Did you mean" not in msg
 
 
 def test_rep_enabled_locations_in_bigquery_regions():

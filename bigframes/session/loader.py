@@ -60,8 +60,6 @@ from google.cloud.bigquery_storage_v1 import (
     writer as bq_storage_writer,
 )
 
-import bigframes._tools
-import bigframes._tools.strings
 import bigframes.core as core
 import bigframes.core.blocks as blocks
 import bigframes.core.events
@@ -160,11 +158,13 @@ def _check_index_col_param(
               `columns`. An error is raised if an index column is not found
               in the `columns` list.
     """
-    _check_duplicates("index_col", index_cols)
+    index_cols_list = list(index_cols) if index_cols is not None else []
+    _check_duplicates("index_col", index_cols_list)
 
-    if columns is not None and len(list(columns)) > 0:
-        set_index = set(list(index_cols) if index_cols is not None else [])
-        set_columns = set(list(columns) if columns is not None else [])
+    columns_list = list(columns) if columns is not None else []
+    if len(columns_list) > 0:
+        set_index = set(index_cols_list)
+        set_columns = set(columns_list)
 
         if index_col_in_columns:
             if not set_index.issubset(set_columns):
@@ -180,16 +180,19 @@ def _check_index_col_param(
                 )
 
     if not index_col_in_columns and table_columns is not None:
-        for key in index_cols:
-            if key not in table_columns:
-                possibility = min(
-                    table_columns,
-                    key=lambda item: bigframes._tools.strings.levenshtein_distance(
-                        key, item
-                    ),
-                )
+        table_columns_list = list(table_columns)
+        table_columns_set = set(table_columns_list)
+        for key in index_cols_list:
+            if key not in table_columns_set:
+                from bigframes._tools import strings as bf_strings
+
+                possibility = bf_strings.closest_match(key, table_columns_list)
+                if possibility is not None:
+                    raise ValueError(
+                        f"Column '{key}' of `index_col` not found in this table. Did you mean '{possibility}'?"
+                    )
                 raise ValueError(
-                    f"Column '{key}' of `index_col` not found in this table. Did you mean '{possibility}'?"
+                    f"Column '{key}' of `index_col` not found in this table."
                 )
 
 
@@ -204,17 +207,18 @@ def _check_columns_param(columns: Iterable[str], table_columns: Iterable[str]):
     Raises:
         ValueError: If any column in `columns` is not found in the table columns.
     """
+    table_columns_list = list(table_columns)
+    table_columns_set = set(table_columns_list)
     for column_name in columns:
-        if column_name not in table_columns:
-            possibility = min(
-                table_columns,
-                key=lambda item: bigframes._tools.strings.levenshtein_distance(
-                    column_name, item
-                ),
-            )
-            raise ValueError(
-                f"Column '{column_name}' is not found. Did you mean '{possibility}'?"
-            )
+        if column_name not in table_columns_set:
+            from bigframes._tools import strings as bf_strings
+
+            possibility = bf_strings.closest_match(column_name, table_columns_list)
+            if possibility is not None:
+                raise ValueError(
+                    f"Column '{column_name}' is not found. Did you mean '{possibility}'?"
+                )
+            raise ValueError(f"Column '{column_name}' is not found.")
 
 
 def _check_names_param(

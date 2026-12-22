@@ -44,6 +44,10 @@ from bigframes.core.groupby import aggs, group_by, series_group_by
 from bigframes.core.logging import log_adapter
 from bigframes.core.window import rolling
 
+# Cap fuzzy-match suggestions in KeyError messages to avoid excessive work and
+# unreadable output when many column names are missing at once.
+_MAX_SUGGESTED_MISSING_KEYS = 20
+
 
 @log_adapter.class_logger
 @docs.inherit_docs(vendored_pandas_groupby.DataFrameGroupBy)
@@ -96,8 +100,6 @@ class DataFrameGroupBy:
             typing.Sequence[blocks.Label],
         ],
     ):
-        import bigframes._tools.strings
-
         if utils.is_list_like(key):
             keys = list(key)
         else:
@@ -107,19 +109,21 @@ class DataFrameGroupBy:
 
         # Raise a KeyError message with the possible correct key(s)
         if len(bad_keys) > 0:
-            possible_key = []
-            for bad_key in bad_keys:
-                possible_key.append(
-                    min(
-                        self._block.column_labels,
-                        key=lambda item: bigframes._tools.strings.levenshtein_distance(
-                            str(bad_key), item
-                        ),
+            possible_key: list[str] = []
+            if len(bad_keys) <= _MAX_SUGGESTED_MISSING_KEYS:
+                import bigframes._tools.strings
+
+                for bad_key in bad_keys:
+                    match = bigframes._tools.strings.closest_match(
+                        bad_key, self._block.column_labels
                     )
+                    if match is not None:
+                        possible_key.append(match)
+            if possible_key:
+                raise KeyError(
+                    f"Columns not found: {str(bad_keys)[1:-1]}. Did you mean {str(possible_key)[1:-1]}?"
                 )
-            raise KeyError(
-                f"Columns not found: {str(bad_keys)[1:-1]}. Did you mean {str(possible_key)[1:-1]}?"
-            )
+            raise KeyError(f"Columns not found: {str(bad_keys)[1:-1]}.")
 
         columns = [
             col_id for col_id, label in self._col_id_labels.items() if label in keys

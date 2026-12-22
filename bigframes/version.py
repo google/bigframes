@@ -12,8 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-__version__ = "2.55.0"
+__version__ = "2.56.0"
 
 # {x-release-please-start-date}
-__release_date__ = "2026-12-14"
+__release_date__ = "2026-12-22"
 # {x-release-please-end}
